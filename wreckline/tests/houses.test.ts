@@ -40,9 +40,9 @@ describe('one car, one house', () => {
     const L = await yard(), H = build(L, 'garage', 0, 0, Math.PI); const r = ram(L, H, 13.5, { px: -4.4, gas: true, s: 3 }); expect(r.keep).toBeGreaterThan(.8); expect(L.log.some((x) => x.k === 'impact')).toBe(false);
     const L2 = await yard(), H2 = build(L2, 'garage', 0, 0, Math.PI); ram(L2, H2, 9.5, { px: -4.4, gas: false, s: 4 }); expect(H2.info.stage).toBe(0); expect(L2.car.pos.z).toBeLessThan(-4.4); expect(L2.car.wrecked).toBe(false);
   }, T);
-  test('it waits until the car is through, and what falls touches nobody', async () => {
+  test('it begins while the car is still inside, so that they see it, and what falls touches nobody', async () => {
     const L = await yard(), H = build(L, 'diner'); let first = -1, at = 0, worst = 0; L.vs.place(L.car, { x: 1.7, y: 0, z: -24 }, Math.PI, 38, true); L.run(4, () => { drive(L.car, { throttle: 1 }); if (H.info.stage === 2 && first < 0 && H.t > RULES.first + .02) { first = L.g.time.now; at = L.car.pos.z; } worst = Math.max(worst, Math.abs(L.car.vel.y)); });
-    expect(at).toBeGreaterThan(6); expect(L.car.wrecked).toBe(false); expect(worst).toBeLessThan(2.5); expect(L.log.filter((x) => x.k === 'impact').length).toBe(0); expect(L.car.health).toBeGreaterThan(.95);
+    expect(at, 'under its roof, or just out').toBeGreaterThan(-H.info.hz); expect(at).toBeLessThan(H.info.hz + 4); expect(L.car.wrecked).toBe(false); expect(worst).toBeLessThan(2.5); expect(L.log.filter((x) => x.k === 'impact').length).toBe(0); expect(L.car.health).toBeGreaterThan(.95);
   }, T);
   test('whoever stands in there while it falls is lifted gently, not wrecked, and gets out again', async () => {
     for (const k of ['diner', 'cabin', 'warehouse'] as HouseKind[]) { const L = await yard(), H = build(L, k); ram(L, H, 16, { s: 1.2 }); L.vs.place(L.car, { x: 1, y: .1, z: 0 }, Math.PI / 2, 0, true); L.p.explode({ x: -H.info.hx - 2, y: 1, z: 0 }, 9, 12, 5); expect(H.info.stage).toBe(2); let up = 0; L.run(3.5, () => { drive(L.car, {}); up = Math.max(up, L.car.vel.y); }); expect(H.info.stage).toBe(3); expect(L.car.wrecked, k).toBe(false); expect(up, k).toBeLessThan(3.5); expect(L.car.pos.y).toBeGreaterThan(.1); expect(L.car.pos.y).toBeLessThan(1);

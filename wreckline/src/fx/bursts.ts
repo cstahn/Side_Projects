@@ -60,6 +60,7 @@ export class Bursts {
   cloth(p: V3, vel: V3, pow: number, sz: number, col: number): void { this.chips(C.CLOTH, p, UP, vel, 10 + 12 * pow, 4 + 2.4 * Math.sqrt(pow), .9, .07 * sz, .17 * sz, 4.2, [col, col, 0xe2dccc], 1); this.smoke(p, 1 + pow, .7, .8, .52, .49, .44, .14, vel, 1.2, .6); }
   glassy(p: V3, vel: V3, n: number, pow: number): void {
     this.chips(C.GLASS, p, UP, vel, n * 1.9, 2.4 + pow * 3, .9, .007, .017, 3.4, [0xd6ece6, 0xe8f4f0, 0xc4ddd6]);
+    if (pow > .9) this.chips(C.GLASS, p, UP, vel, n * .5, 2 + pow * 2.2, .9, .05, .125, 2.8, [0xd6ece6, 0xe8f4f0, 0xc4ddd6]); /* long splinters that turn: each side that passes the sun or a lamp flashes */
     for (let i = this.n(n * .35); i > 0; i--) { const j = this.sp.add(T.STREAK, p.x + sgn() * .3, p.y + sgn() * .25, p.z + sgn() * .3, vel.x + sgn() * 6 * pow, vel.y + rr(1, 5) * pow, vel.z + sgn() * 6 * pow, rr(.25, .6), .004, .003, 1.5, 1.7, 1.8, .8, .8, 15); this.sp.streak(j, .012, this.gy(p)); }
     this.sp.add(T.SMOKE, p.x, p.y, p.z, vel.x * .4, .4, vel.z * .4, .7, .4, 1.2 * pow, .82, .85, .86, .14, 3, .3);
   }

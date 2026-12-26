@@ -47,7 +47,7 @@ export const chainName = (n: number) => (n >= 25 ? `BUTTERFLY EFFECT x${n}` : n 
 /** Walls of houses: one is a door, three are a floor plan. */
 export const wallName = (n: number) => (n >= 3 ? `OPEN PLAN x${n}` : counted(...propName('house_wall'), n));
 /** Cars wrecked by a weapon, all of one salvo, one ball or one barrage together. */
-export const shotName = (tool: string, n: number) => (tool === 'ball' ? (n >= 6 ? 'STRIKE' : n >= 3 ? 'SPARE' : counted('GUTTER BALL', 'GUTTER BALL', n)) : tool === 'finale' ? counted('GRAND FINALE', 'GRAND FINALE', n) : counted('NOISE COMPLAINT', 'NOISE COMPLAINT', n));
+export const shotName = (tool: string, n: number) => (tool === 'ball' ? (n >= 5 ? 'STRIKE' : n >= 3 ? 'SPARE' : counted('GUTTER BALL', 'GUTTER BALL', n)) : tool === 'finale' ? counted('GRAND FINALE', 'GRAND FINALE', n) : counted('NOISE COMPLAINT', 'NOISE COMPLAINT', n));
 
 export const STREAKS = ['WRECK', 'DOUBLE WRECK', 'TRIPLE WRECK', 'RAMPAGE', 'WRECKING CREW', 'ACT OF GOD'] as const;
 export const streakLabel = (n: number) => STREAKS[Math.min(Math.max(1, n), STREAKS.length) - 1];

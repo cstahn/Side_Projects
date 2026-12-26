@@ -41,7 +41,7 @@ export class PropBoom {
   /** Anything has gone down. r = the whole thing as one body, if it still is one; speed = of what hit it. */
   fell(i: number, id: string, r: Loose | null, speed: number, by: ActorId, shoved: boolean): void {
     if (!this.on) return; const car = id.startsWith('parked_'); if (!car && !POLES.has(id)) return; const p = this.props.where(i);
-    if (car) { p.y += 0.7; this.cook.parked(r, p, by, !shoved && (speed > COOK.hard || this.inBlast)); } else this.pole(i, by);
+    if (car) { p.y += 0.7; this.cook.parked(r, p, by, !shoved && (speed > COOK.hard || this.inBlast), !this.inBlast && !this.shot); } else this.pole(i, by);
   }
   /** Set while a blast goes through the street (world/harm.ts). */ inBlast = false;
 

@@ -14,10 +14,10 @@ import type { RunResult } from '../core/contracts';
 import type { Game, Goal, IUi, ScreenId } from '../core/contracts';
 import { forgetTimes, type Before } from './points';
 import { FleetWatch, getIn, qty, stand, type CarCard } from './fleet';
-import { after, crashAgain, forgetNext, Mark, nextStep, station, type After, type Step } from './next';
+import { after, crashAgain, crashNear, forgetNext, Mark, nextStep, station, type After, type Step } from './next';
 import { tell } from './words';
 import type { ModeId, V3 } from '../core/types';
-import { anim, commas, el, nick, sentence, title } from './dom';
+import { anim, commas, el, nick, proper, sentence, title } from './dom';
 import { icon } from './icons';
 import { loadFonts } from './fonts';
 import { applyPalette } from './palette';
@@ -39,7 +39,12 @@ import { Sites } from './screens/sites';
 import { Photo } from './screens/photo';
 import { Club } from './screens/club';
 import { newRules } from '../tasks/economy';
+import { DRIVERS } from '../rivals/drivers';
+import { DEFS } from '../vehicle/defs';
+import { POWER } from '../powerups/defs';
+import { WEAPONS } from '../weapons/defs';
 
+{ const cars = Object.values(DEFS).map((c) => c.name).filter((n) => n === n.toUpperCase() && n !== 'PREMIUM' /* also an ordinary word */), who = Object.values(DRIVERS).map((d) => d.name); proper([...who, ...who.map((n) => n.split(' ')[0]).filter((n) => !/^(the|kid)$/i.test(n)), ...cars, ...Object.values(POWER).map((p) => p.name), ...WEAPONS.map((w) => w.name), 'Splinter Bay', 'Midnight Rush', 'Sundown Rush', 'God']); }
 const SOUNDS: Record<UiSound, string> = { move: 'ui_move', tap: 'ui_tap', back: 'ui_back', buy: 'ui_buy', no: 'ui_no', star: 'ui_star', count: 'ui_count', go: 'ui_go', open: 'ui_open' };
 /** Where "back" leads when the player did not come from somewhere special. */
 const PARENT: Partial<Record<ScreenId, ScreenId>> = { menu: 'title', events: 'menu', garage: 'menu', settings: 'menu', map: 'menu', crashsites: 'menu', club: 'menu' };
@@ -70,7 +75,7 @@ class Ui implements IUi, Shell {
       // never while driving: the card is on the receipt of a crash, otherwise on the next results screen, whichever run that belongs to
       won: (c) => { if (this.cur === 'hud' && this.hud.crashing) { const R = this.ride(c.id); this.hud.crash.news(`New car. Drive it: ${R.where}`, title(c.name), c.talent?.line ?? 'It waits in the garage', R.go); } else this.won.push(c); },
     });
-    this.root.id = 'ui'; this.hud = new Hud(g, (n) => this.sound(n)); this.touch = new Touch(g); this.coach = new Coach(g, this.hud, this.touch);
+    this.root.id = 'ui'; this.hud = new Hud(g, (n) => this.sound(n)); this.touch = new Touch(g); this.coach = new Coach(g, this.hud, this.touch); this.hud.lesson = this.coach;
     this.scr = { title: new Title(this), menu: new Menu(this), pause: new Pause(this), events: new Events(this), garage: new Garage(this), settings: new SettingsScreen(this), results: new Results(this), map: new MapScreen(this, this.hud.seen), crashsites: new Sites(this), photo: new Photo(this), club: new Club(this) };
     for (const s of Object.values(this.scr)) this.box.append(s.root);
     this.root.append(this.probe, this.touch.root, this.hud.root, this.scrim, this.box, this.wipe);
@@ -81,7 +86,7 @@ class Ui implements IUi, Shell {
     const relay = () => { this.lkey = ''; }; window.addEventListener('resize', relay); window.addEventListener('orientationchange', () => { relay(); setTimeout(relay, 300); }); let lay = stage.turn; onStage(() => { relay(); if (stage.turn !== lay) { lay = stage.turn; this.touch.release(); } /* a finger that was down is somewhere else now. A page that only grows or shrinks takes nobody's hands off the wheel */ });
     this.guards();
     g.events.on('runStart', (e) => { this.mark.take(g); if (this.last.mode !== e.mode) this.last = { mode: e.mode }; if (this.cur !== 'hud') this.show('hud'); });
-    this.hud.onMap = () => this.openMap(); this.hud.crash.onMenu = () => this.quit(); this.hud.crash.onNext = (event) => this.play('pileup', event); this.hud.crash.onThen = () => { if (!station(this.g.save.d)) return null; const s = nextStep(this.g, null, this.mark); return s.mode === 'pileup' ? null : { label: s.label, first: this.g.save.d.stats.runs <= 1 || (this.g.modes.view.crash?.medal ?? 0) >= 2 /* silver: on along the line, RETRY is the small one */, go: () => this.go(s) }; };
+    this.hud.onMap = () => this.openMap(); this.hud.crash.onMenu = () => this.quit(); this.hud.crash.onNext = (event) => this.play('pileup', event); this.hud.crash.onThen = () => { if (!station(this.g.save.d)) return null; const C = this.g.modes.view.crash, s = nextStep(this.g, null, this.mark); return s.mode === 'pileup' ? null : { label: s.label, first: (this.g.save.d.stats.runs <= 1 || (this.g.modes.view.crash?.medal ?? 0) >= 2) /* silver: on along the line, RETRY is the small one. Unless the next medal was close: then once more first, and only once */ && !(C && crashNear(C) && !(this.bills.site === C.site?.id && this.bills.n)), go: () => this.go(s) }; };
     this.hud.crash.onAgain = (C) => { const B = this.bills, id = C.site?.id ?? ''; if (id !== B.site) { B.site = id; B.n = 0; } const yes = crashAgain(C, B.n); if (yes) B.n++; return yes; };
   }
 
@@ -135,7 +140,7 @@ class Ui implements IUi, Shell {
   }
   /** "X: PRESS LIGHTS TO CRASH HERE": show the key that does it. */
   private plain(text: string, key?: string): [string, string | undefined] {
-    const m = /^(.*?):? *PRESS LIGHTS TO (CRASH|RACE|CHALLENGE)/.exec(text); if (!m) return [text, key]; const d = this.g.input.device, w = m[2] === 'CHALLENGE' ? 'DUEL' : m[2]; return [`${title(w)}: ${title(m[1])}`, d === 'gamepad' ? 'L3' : 'ENTER'];
+    const m = /^(.*?):? *PRESS LIGHTS TO (CRASH|RACE|CHALLENGE)/.exec(text); if (!m) { const D = this.g.input.device, b = !key && D !== 'touch' && /^HOLD BRAKE\b:? *(.*)/.exec(text); return b ? ['HOLD: ' + b[1], D === 'gamepad' ? 'LT' : 'S'] : [text, key]; } /* the cap says which button */ const d = this.g.input.device, w = m[2] === 'CHALLENGE' ? 'DUEL' : m[2]; return [`${title(w)}: ${title(m[1])}`, d === 'gamepad' ? 'L3' : 'ENTER'];
   }
   private curtain(big: boolean): void {
     anim(this.wipe, [{ opacity: big ? 1 : 0.55 }, { opacity: 0 }], big ? 320 : 180, 'ease-out');   // into the drive from black, between menus only a dip
@@ -164,6 +169,7 @@ class Ui implements IUi, Shell {
     const g = this.g, m = g.modes as unknown as { roamWaiting?: boolean; born?: boolean }, r = this.cur === 'results' ? g.modes.result : null; if (m.roamWaiting && (m.born || r?.left)) return { where: 'Free Roam', go: () => { getIn(g, id); this.last = { mode: 'roam', event: 'roam' }; this.sound('go'); g.modes.driveOn?.(); } };
     const s = r ? this.after().big : this.step(); return { where: s.kind === 'retry' ? 'Same again' : s.label, go: () => { if (!r) this.quit(); this.go(s, id); } };
   }
+  setting(id: string): void { const from = this.cur; this.sound('tap'); this.show('settings'); if (from === 'title') this.from.settings = 'title'; const e = (this.scr.settings as SettingsScreen).row(id); if (e) this.nav.focus(e, false, false); }
   shop(tab: string): void { (this.scr.garage as Garage).page = tab; this.sound('tap'); this.show('garage'); }
   go(s: Step, car = ''): void {
     const g = this.g; if (car) getIn(g, car); if (s.kind === 'line' && s.event === 'roam') tell(g, 'city'); if (s.goal) g.modes.setGoal?.(null);

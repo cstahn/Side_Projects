@@ -6,7 +6,7 @@
  *     It stays the same on the result, the title and the menu (`kept`) until it is done, no longer possible, or something new has opened.
  *   after()     the two buttons of a result. The big one stays in the mode the player is in: RETRY until it is won, then the next one of its kind.
  *     While the first session runs, a good result leads on along the line instead, and RETRY is the small one.
- *   crashAgain()  the same for the bill of a crash: RETRY while the gold is open, twice in a row at most, then the next site.
+ *   crashAgain()  the same for the bill of a crash: RETRY while the gold is open, twice in a row at most, then the next site. As often as they like when it was close (crashNear).
  * It reads the save and the result and changes nothing in them.
  */
 import type { Game, Goal, RunResult, SaveData } from '../core/contracts';
@@ -172,8 +172,11 @@ function stay(g: Game, r: RunResult, again: (line?: string) => Step): Step {
   } else if (r.mode === 'race' && !won) return again(near || (have < 2 ? 'Third or better: two stars' : have < 3 ? 'Win it: three stars' : 'You have won it before'));
   if (r.mode !== 'race') return again(near); const fresh = opened(g, r).find((e) => e.mode === 'race'); if (fresh) { const K = keptOf(d); K.race = fresh.id; K.raceWas = d.events[fresh.id]; } const o = fresh ? { event: fresh.id, name: title(fresh.name) } : race(g, (e) => e.id !== id); return next('Next Race', o, fresh ? `Just opened: ${o.name}` : o.name);
 }
+type Bill = { medal: number; won?: number; bill?: number; medals?: readonly number[] };
+/** Seven tenths of the way to a medal that was never won here, and one run can be worth twice the other: $178M, and silver is $180M. Then nobody is sent anywhere else first. */
+export const crashNear = (C: Bill): boolean => { const n = Math.max(C.medal, C.won ?? 0), to = C.medals?.[n]; return n < 3 && !!to && (C.bill ?? 0) >= to * 0.7; };
 /** RETRY big on the bill of a crash? `tries` = how often in a row it was at this site. */
-export const crashAgain = (C: { medal: number; won?: number }, tries: number): boolean => Math.max(C.medal, C.won ?? 0) < 3 && tries < 2;
+export const crashAgain = (C: Bill, tries: number): boolean => Math.max(C.medal, C.won ?? 0) < 3 && (tries < 2 || crashNear(C));
 
 // ------------------------------------------------------------------ what the scrap is good for
 export interface Shop { line: string; button: string; tab: 'tune' | 'a' }

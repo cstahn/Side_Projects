@@ -18,7 +18,8 @@
  * At most HOLE.most at a time: the oldest one far away makes room. A hole is a further entry of the same mesh and travels in the same list `gone`, so replay, restart and free roam know it already.
  *
  * Drawing: whole windows cost nothing, they are part of the painted street. The broken ones are one mesh for the whole city: a hole with teeth of
- * glass round it, a room worked out per pixel behind it (dark, the shelves still in there, one tube that cannot decide), and crumbs on the pavement.
+ * glass round it, a room worked out per pixel behind it, and splinters on the pavement. The room is one of four, by the number of the window: groceries, clothes, a bar, pictures. In half of them a shelf has come down, a quarter has a tube that cannot decide.
+ * Everything in it is a clean shape with soft edges (goods, shard), never an enlarged picture: this is what one sees most often from two metres away.
  */
 import * as THREE from 'three';
 import { Layer, type Game, type LampDef } from '../core/contracts';
@@ -193,13 +194,13 @@ export class ShopGlass {
     const g = new THREE.InstancedBufferGeometry(), n = this.panes.length + HOLE.most; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 1, 1, 1, 1, 1, 1, 0, 1, 0, 0, 1, 0.04, 0, 2, 0.3, 0, 3, 0.72, 0, 3, 0.96, 0, 2, 0.24, 1, 2, 0.8, 1, 2]), 3)); g.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7, 8, 12, 9, 9, 12, 13, 9, 13, 10, 10, 13, 11]);
     for (const name of ['iA', 'iB', 'iC', 'iD']) { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute; g.setAttribute(name, a); this.A.push(a); }
     g.instanceCount = 0; g.boundingSphere = new THREE.Sphere(); g.boundingSphere.makeEmpty();
-    const pick = 'uTime uNight uLit uFogDen uFogH uMist uSunDir uLampK uSunCol uAmbUp uSkyTop uSkyHor uGlowCol uLamp uLampRect uTex uPLn uPLp uPLc uHeadP uHeadD uHeadC uMirror uMirrorY uFlash'.split(' ') as (keyof typeof U)[];
+    const pick = 'uTime uNight uLit uFogDen uFogH uMist uSunDir uLampK uSunCol uAmbUp uSkyTop uSkyHor uGlowCol uLamp uLampRect uPLn uPLp uPLc uHeadP uHeadD uHeadC uMirror uMirrorY uFlash'.split(' ') as (keyof typeof U)[];
     const m = (this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ name: 'shop-glass', vertexShader: VERT, fragmentShader: FRAG, uniforms: Object.fromEntries(pick.map((k) => [k, U[k]])), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 })));
     m.name = 'shop-glass'; m.visible = false; m.matrixAutoUpdate = false; gfx.scene.add(m); (gfx as { reflect?(o: THREE.Object3D): void }).reflect?.(m);
   }
   private draw(i: number, t: number): void {
     if (!this.mesh) { this.shown++; return; } const q = this.panes[i], s = Math.sin(q.heading), c = Math.cos(q.heading), gy = (a: number, o: number): number => clamp(this.g.world?.groundY?.(q.x + a * c - s * o, q.z - a * s - c * o) ?? q.y + 0.15, q.y - 0.8, q.y + 0.2), w = q.w / 2 + 0.4;
-    this.write(t, q.x, q.y, q.z, q.heading, q.w, q.h - FOOT, Math.abs(Math.sin(q.x * 12.9898 + q.z * 78.233)), q.hue, 19 + q.shop, gy(w, 0.1), gy(-w, 0.1), gy(w, 2.9), gy(-w, 2.9));
+    this.write(t, q.x, q.y, q.z, q.heading, q.w, q.h - FOOT, (mix(q.x, q.z) * 997) % 1 /* all four rooms equally often */, q.hue, 19 + q.shop, gy(w, 0.1), gy(-w, 0.1), gy(w, 2.9), gy(-w, 2.9));
   }
   /** One more entry. */
   private write(t: number, x: number, y: number, z: number, heading: number, w: number, h: number, seed: number, col: number, what: number, g0: number, g1: number, g2: number, g3: number): void {
@@ -213,7 +214,7 @@ const COL = new THREE.Color(), BALL = new THREE.Sphere(), A0: V3 = { x: 0, y: 0,
 /** Who gets the credit when v slides along a wall: the same rule as for its bumps (vehicles.ts). */
 const author = (v: Vehicle, now: number): ActorId => (v.kind === 'player' || (v.kind === 'rival' && !v.wrecked) ? v.id : v.instigatorUntil > now ? v.instigator : 0);
 
-/* position = (across, up, 0 opening / 1 crumbs on the pavement). iA = foot and heading, iB = width, height, seed, when it broke, iC = colour of its light, picture layer, iD = ground under the four corners of the crumbs.
+/* position = (across, up, 0 opening / 1 crumbs on the pavement). iA = foot and heading, iB = width, height, seed, when it broke, iC = colour of its light, number of its shop picture (only a hole asks for it), iD = ground under the four corners of the crumbs.
    A hole has 100 and more as its picture: + 0 brick, 1 plaster, 2 concrete, 3 sheet metal, + 0.5 = high up in the wall; iC is then the colour of the wall and iB the opening with RIM metres of wall round it. */
 const VERT = /* glsl */`attribute vec4 iA, iB, iC, iD; varying vec3 vW; varying vec2 vP; flat varying vec4 vB, vC; flat varying vec3 vH;
   void main(){
@@ -222,15 +223,22 @@ const VERT = /* glsl */`attribute vec4 iA, iB, iC, iD; varying vec3 vW; varying 
     if(position.z<.5){ vP=q*iB.xy; y=iA.y+(hole?0.:${FOOT})+vP.y; z=hole?mix(-.16,-.28,up):-.07; } else if(position.z>1.5){ vP=vec2(q.x*(W-.6)+.3,q.y); float h=position.z-2.; y=mix(iD.x,iD.y,q.x)+.02+h*(.24+.16*iB.z); z=-.1-q.y*(.75+.4*iB.z); vH.z=2.; if(!hole||up>.5){ vP=vec2(0.); y=-999.; } } else { vP=vec2(q.x*(W+.8)-.4,q.y*2.8); y=mix(mix(iD.x,iD.y,q.x),mix(iD.z,iD.w,q.x),q.y)+.03; z=-.1-vP.y; }
     float x=W*.5-vP.x; vW=vec3(iA.x+x*c+z*s,y,iA.z-x*s+z*c); gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);
   }`;
-const FRAG = /* glsl */`precision highp float; precision mediump sampler2DArray; varying vec3 vW; varying vec2 vP; flat varying vec4 vB, vC; flat varying vec3 vH;
-  uniform float uTime,uNight,uLit,uFogDen,uFogH,uLampK,uMirror,uMirrorY,uFlash; uniform vec3 uSunCol,uAmbUp,uSkyTop,uSkyHor,uGlowCol,uHeadD,uHeadC,uMist,uSunDir; uniform vec4 uHeadP,uLampRect; uniform sampler2D uLamp; uniform sampler2DArray uTex; uniform int uPLn; uniform vec4 uPLp[${MAX_LIGHTS}]; uniform vec3 uPLc[${MAX_LIGHTS}];
+const FRAG = /* glsl */`precision highp float; varying vec3 vW; varying vec2 vP; flat varying vec4 vB, vC; flat varying vec3 vH;
+  uniform float uTime,uNight,uLit,uFogDen,uFogH,uLampK,uMirror,uMirrorY,uFlash; uniform vec3 uSunCol,uAmbUp,uSkyTop,uSkyHor,uGlowCol,uHeadD,uHeadC,uMist,uSunDir; uniform vec4 uHeadP,uLampRect; uniform sampler2D uLamp; uniform int uPLn; uniform vec4 uPLp[${MAX_LIGHTS}]; uniform vec3 uPLc[${MAX_LIGHTS}];
   float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
   vec3 lampAt(vec2 xz){ vec3 l=texture2D(uLamp,(xz-uLampRect.xy)*uLampRect.zw).rgb*uLampK*uNight; return l/(1.+max(l.r,max(l.g,l.b))*.55); }
   vec3 blasts(vec3 w){ vec3 p=vec3(0.); for(int i=0;i<uPLn;i++){ float a=max(0.,1.-length(uPLp[i].xyz-w)/uPLp[i].w); p+=uPLc[i]*a*a*.7; } return p/(1.+max(p.r,max(p.g,p.b))*.42); }
   vec3 beams(vec3 w){ vec3 d=w-uHeadP.xyz; float r=length(d); return uHeadC*uHeadP.w*uLit*smoothstep(.80,.985,dot(d/max(r,.01),uHeadD))*smoothstep(95.,45.,r)*.55/(1.+r*r*.0028); }
   float bar(vec2 p, vec2 a, vec2 b, float t){ vec2 u=b-a; return length(p-a-u*clamp(dot(p-a,u)/dot(u,u),0.,1.))-t; }
   /* a row of splinters: how far they reach in at x */
-  float teeth(float x, float s){ float k=floor(x), u=x-k, tip=.2+.6*hash(vec2(k,s)); return (.10+.90*hash(vec2(k+7.,s))*hash(vec2(k*.31,s+2.)))*(u<tip?u/tip:(1.-u)/(1.-tip)); }
+  float teeth(float x, float s){ float k=floor(x), u=x-k, tip=.15+.7*hash(vec2(k,s)); return (.08+.92*hash(vec2(k+7.,s))*hash(vec2(k*.31,s+2.)))*(u<tip?u/tip:(1.-u)/(1.-tip)); }
+  /* splinters of a pane lying flat, one to a cell, three-cornered, den = how many cells have one. x = how much of the dot is glass, y = its rim, z = how it catches the light: every one from another angle */
+  vec3 shard(vec2 p, float den, float s, vec3 V, float w){ vec2 k=floor(p), f=p-k-.5; float a=hash(k+s*17.), b=hash(k*1.7+s*5.+4.); if(a>den) return vec3(0.); f-=(vec2(fract(a*37.),b)-.5)*.42; float t=b*6.283, r=.09+.20*fract(a*91.); f=mat2(cos(t),sin(t),-sin(t),cos(t))*f;
+    float m=max(abs(f.y)*(.7+1.5*fract(b*7.))+f.x*.6,-f.x)-r; return vec3(smoothstep(w,-w,m),smoothstep(-.055-w,-.02,m),pow(.5+.5*sin(b*40.+dot(V,vec3(31.*b,23.,29.*a))),8.)); }
+  /* a wall of shelves with things on them, as clean shapes. p = metres on the wall, w = size of a dot there */
+  vec3 goods(vec2 p, vec3 wall, vec3 hue, float s, float w){ float r=floor(p.y/.47), y=p.y-r*.47, x=p.x/.21+hash(vec2(r,s))*9., c=floor(x), u=abs(x-c-.5)*.21, a=hash(vec2(c,r+s*31.)), b=fract(a*57.31), h=.17+.21*b, n=mix(.055+.05*fract(a*13.7),.022,step(.55,fract(a*5.3))*smoothstep(h*.5,h*.72,y)); /* a bottle has a neck */
+    vec3 o=mix(mix(vec3(.46,.37,.25),vec3(.10,.15,.16),step(.5,b)),hue,step(.70,fract(a*91.7)))*(.55+.6*fract(a*23.1)); o=mix(o,vec3(.56,.53,.46),.75*step(abs(y/h-.30),.15)*step(.4,fract(a*7.9)))*(1.-.55*u*u/(n*n));
+    return mix(mix(wall*(1.-.5*smoothstep(.16,.47,y)),o,smoothstep(w,-w,max(u-n,y-h))*step(.14,a)),vec3(.27,.21,.155)*(.6+.8*step(.018,y)),smoothstep(w,-w,y-.036)); }
   /* ---- holes in walls */
   float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y); }
   /* metres from the edge of the opening, > 0 = open. p from the middle of its foot */
@@ -281,30 +289,37 @@ const FRAG = /* glsl */`precision highp float; precision mediump sampler2DArray;
     vec3 to=vW-cameraPosition; float dist=length(to); vec3 V=to/dist, col, air=uAmbUp+uSunCol*.30*(1.-uNight)+vec3(.75,.8,1.)*uFlash*.4; vec3 N=vec3(-vH.x,0.,-vH.y);
     if(vC.w>99.){ col=broken(V,N,air,foot,dist); } else if(vH.z<.5){
       float W=vB.x, H=vB.y, sd=vB.z, px=max(foot,.004)*.6, age=uTime-vB.w; vec2 q=vP;
-      /* the room: across, up, into the shop */
-      vec3 d=vec3(-V.x*vH.y+V.z*vH.x, V.y, max(.03,V.x*vH.x+V.z*vH.y)); d.x=abs(d.x)<1e-4?1e-4:d.x; d.y=abs(d.y)<1e-4?1e-4:d.y; float D=2.5+sd;
-      float tb=D/d.z, tx=((d.x>0.?W+.2:-.2)-q.x)/d.x, ty=((d.y>0.?H+.3:-.03)-q.y)/d.y, t=min(tb,min(tx,ty)); vec3 h=vec3(q,0.)+d*t, alb, emit=vec3(0.); float n1=hash(floor(h.xy*vec2(1.7,2.3))+sd*31.);
-      if(t==tb){ /* the picture that hung in the window, now at the back of a dark room, half of it torn down */
-        float u=abs(mod(h.x/6.4+floor(sd*9.),2.)-1.); vec4 T=textureLod(uTex,vec3(mix(.07,.93,u),mix(.04,.73,clamp(h.y/(H+.3),0.,1.)),vC.w),max(0.,log2(foot*(1.+D/3.)*50.))); alb=mix(vec3(.55,.53,.60)*T.r*2.,vC.rgb*(T.r*1.4+.3),T.g*.8)*(.5+.5*n1);
-        emit=mix(vC.rgb,vec3(1.,.8,.5),.4)*T.b*step(.72,n1)*.26*uNight; }
-      else if(t==ty) alb=d.y>0.?vec3(.10,.10,.13):mix(vec3(.20,.19,.22),vec3(.42,.46,.50),step(.62,hash(floor(h.xz*9.)+sd))*step(h.z,1.7));
-      else alb=mix(vec3(.36,.33,.37),vec3(.20,.18,.22),step(h.y,1.05))*(.82+.18*hash(floor(h.zy*vec2(3.,1.6))+sd))*(1.-.35*smoothstep(.03,.0,abs(h.y-1.05)));
-      /* what fell over in there: a shelf across the room, a post, a tube on its cable */
-      float a1=W*(.18+.2*sd), a2=a1+W*.36, t1=1.35/d.z, t2=.8/d.z; vec2 p1=q+d.xy*t1, p2=q+d.xy*t2; float big=step(5.,W);
-      if(t1<t){ float m=min(bar(p1,vec2(a1,H*.70),vec2(a2,.22),.11),min(bar(p1,vec2(a1+.35,H*.93),vec2(a2+.4,.75),.045),bar(p1,vec2(W*.86,0.),vec2(W*(.80+.05*sd),H*.8),.06))); if(m<0.){ t=t1; h=vec3(p1,1.35); alb=vec3(.34,.24,.17)*(.7+.6*hash(floor(p1*vec2(3.,14.)))); emit=vec3(0.); } }
-      vec2 c0=vec2(W*(.62+.12*sd),H+.2), c1=c0+vec2(.18,-.75), c2=c1+vec2(-.95,-.34); float fl=step(.42,hash(vec2(floor(uTime*13.),sd)))*step(.30,fract(uTime*.23+sd))*step(.4,age), lit=uNight*(.25+.75*fl);
-      if(t2<t){ if(bar(p2,c0,c1,.014)<0.){ t=t2; h=vec3(p2,.8); alb=vec3(.03); emit=vec3(0.); } if(bar(p2,c1,c2,.034)<0.){ t=t2; h=vec3(p2,.8); alb=vec3(.5); emit=vec3(.80,.90,1.)*.9*lit*fl; } }
-      vec3 w=vW+V*t; float in_=exp(-h.z*.44)*(.55+.45*smoothstep(-.2,.9,h.y)*smoothstep(H+1.4,H*.4,h.y)), tube=1./(1.+dot(h-vec3(c2+vec2(.4,.1),.8),h-vec3(c2+vec2(.4,.1),.8))*.9);
-      vec3 L=(air*.62+lampAt(vW.xz+N.xz*2.5)*.75+vec3(.09,.095,.14)*uNight)*in_+vec3(.55,.68,.85)*tube*lit*.34+vC.rgb*.035*uNight+blasts(w)+beams(w);
+      /* the room: across, up, into the shop. K = which of four shops: groceries, clothes, a bar, pictures. Half of them have shelves that came down, half of the rest a tube that cannot decide */
+      vec3 d=vec3(-V.x*vH.y+V.z*vH.x, V.y, max(.03,V.x*vH.x+V.z*vH.y)); d.x=abs(d.x)<1e-4?1e-4:d.x; d.y=abs(d.y)<1e-4?1e-4:d.y; float K=floor(sd*3.999), v=fract(sd*3.999), n=hash(vec2(sd*91.,5.)), D=2.5+v;
+      float tb=D/d.z, tx=((d.x>0.?W+.2:-.2)-q.x)/d.x, ty=((d.y>0.?H+.3:-.03)-q.y)/d.y, t=min(tb,min(tx,ty)), ws=px*(1.+t/dist); vec3 h=vec3(q,0.)+d*t, alb, emit=vec3(0.), hue=vC.rgb*.8+.04, wall=mix(vec3(.235,.215,.19),vec3(.13,.165,.17),step(.5,v));
+      float nook=min(min(t==tx?9.:min(h.x+.2,W+.2-h.x),t==ty?9.:min(h.y+.03,H+.3-h.y)),t==tb?9.:D-h.z); /* corners are darker */
+      if(t==tb){ alb=wall*mix(1.,.62,step(h.y,.95)); float y0=K<.5?.08:K<1.5?1.94:1.12, y1=K<.5?2.4:K<1.5?2.41:2.05;
+        if(K<2.5&&h.y>y0&&h.y<y1) alb=goods(vec2(h.x,h.y-y0),K<1.5?wall*.75:vec3(.30,.19,.10),hue,sd,ws);
+        else if(K>.5&&K<1.5){ float x=h.x/.18, c=floor(x), u=abs(x-c-.5)*.18, a=hash(vec2(c,sd*77.)), m=max(max(.55+.6*a-h.y,h.y-1.72+u*.8),u-.04-.045*smoothstep(1.65,.9,h.y)); /* clothes on a rail */ alb=mix(alb,mix(mix(vec3(.38,.34,.29),vec3(.07,.085,.10),step(.55,a)),hue,step(.68,fract(a*17.)))*(.55+.45*smoothstep(.085,.0,u)),smoothstep(ws,-ws,m)*step(.18,fract(a*5.))); alb=mix(alb,vec3(.42),smoothstep(ws,-ws,abs(h.y-1.77)-.013)); }
+        else if(K>2.5){ float x=h.x/1.55+v, c=floor(x); vec2 u=vec2((x-c-.5)*1.55,h.y-1.5); float a=hash(vec2(c,sd*77.)), m=max(abs(u.x)-.34-.2*a,abs(u.y)-.50); /* pictures: a sun or two over a hill */ vec3 o=mix(vec3(.50,.45,.36),hue,step(.5,a)); o=mix(o,vec3(.45,.17,.08),smoothstep(ws,-ws,length(u-vec2(.1-.2*a,.14))-.13-.05*a)); o=mix(o,vec3(.08,.13,.14),smoothstep(ws,-ws,u.y+.12+.35*u.x*(a-.4)+.05*sin(u.x*7.))); alb=mix(alb*(1.-.35*smoothstep(.22,0.,m)),mix(vec3(.045),o,smoothstep(ws,-ws,m+.04)),smoothstep(ws,-ws,m)); } }
+      else if(t==ty){ if(d.y>0.) alb=vec3(.085,.085,.09); else { vec2 g=abs(fract(h.xz/vec2(.62,K<1.5?.62:.19))-.5); alb=mix(vec3(.13,.115,.10),vec3(.085,.095,.10),step(.5,n))*(1.-.35*smoothstep(.485-ws,.495,max(g.x*step(K,1.5),g.y)));
+        float den=smoothstep(2.3,.0,h.z); vec3 a=shard(h.xz*3.6+sd*7.,den*.55,sd,V,ws*3.6), b=shard(h.xz*11.,den*.8,sd,V,ws*11.); a=a.x>.01?a:b*clamp(1.6-ws*45.,.25,1.); alb=mix(alb,alb*.7+vec3(.10,.15,.16),a.x); alb+=vec3(.55,.72,.76)*a.x*(a.y*.55+a.z*1.6); } }
+      else alb=wall*mix(1.,.62,step(h.y,.95))*(1.-.4*smoothstep(ws*2.,0.,abs(h.y-.95)-.01));
+      /* what stands in the middle of the room: a counter, busts for clothes, an armchair */
+      float t1=1.5/d.z, t2=.85/d.z, m=1.; vec2 p=q+d.xy*t1; vec3 o=vec3(.16,.105,.07); if(t1<t){ float cx=W*(.36+.3*n);
+        if(K<.5||(K>1.5&&K<2.5)){ float w=K<.5?.75:W*.27; m=min(max(abs(p.x-cx)-w,p.y-.98),max(abs(p.x-cx)-w-.07,abs(p.y-1.0)-.035)); o=p.y>.96?vec3(.40,.37,.32):o*(1.-.4*step(.93,fract((p.x-cx)*2.2)))*(.7+.5*p.y); }
+        else if(K<1.5){ float x=abs(p.x-cx)-W*.17; vec2 u=vec2(x,p.y-1.18); m=min(min(length(u*vec2(1.5,1.))-.27,max(abs(x)-.15-.10*smoothstep(-.1,-.45,u.y),abs(u.y+.28)-.2)),min(max(abs(x)-.016,abs(p.y-.4)-.4),max(abs(x)-.17,p.y-.03))); o=mix(vec3(.36,.32,.27),hue,step(.5,v)*step(u.y,.12)); }
+        else { vec2 u=vec2(abs(p.x-cx),p.y); m=min(max(u.x-.42,abs(u.y-.52)-.36),max(u.x-.52,abs(u.y-.34)-.22))-.05; o=mix(vec3(.24,.085,.05),vec3(.07,.13,.12),step(.5,v))*(.65+.5*step(.47,u.y)*step(u.x,.46)); }
+        o*=.72+.4*smoothstep(.0,-.09,m); if(m<0.){ t=t1; h=vec3(p,1.5); alb=o; emit=vec3(0.); nook=9.; } }
+      p=q+d.xy*t2; float fl=step(.42,hash(vec2(floor(uTime*13.),sd)))*step(.30,fract(uTime*.23+sd))*step(.4,age), bar_=step(1.5,K)*step(K,2.5), lit=uNight*mix(step(.5,n)*(.3+.7*fl),.8,bar_); vec3 lc=mix(vec3(.60,.76,1.),vec3(1.,.62,.32),bar_), at=vec3(W*.5,H-.6,.85);
+      if(t2<t){ m=1.; if(n<.5){ /* a shelf that came down, leaning, its upper side lighter, and the rail it hung on */ vec2 u=vec2(v>.5?W-p.x:p.x,p.y), c=u-vec2(W*(.16+.4*fract(v*2.)*.5),H*.66), e=vec2(W*.34,.14-H*.66); float l=length(e); e/=l; float a=dot(c,e), b=c.y*e.x-c.x*e.y; m=max(abs(a-l*.5)-l*.5,abs(b)-.055); o=vec3(.27,.185,.12)*(b>.0?1.25:.55); float r=bar(u,vec2(W*.40,H*.95),vec2(W*.72,.5),.016); if(r<m){ m=r; o=vec3(.30); } } if(m<0.){ t=t2; h=vec3(p,.85); alb=o; emit=vec3(0.); nook=9.; }
+        if(bar_>.5){ /* lamps over the counter */ float x=p.x/W*3., c=floor(x), u=abs(x-c-.5)*W/3., y=p.y-H+.75; if(c>-1.&&c<3.&&hash(vec2(c,sd*7.))>.25){ if(max(u-.05-.42*(.16-y),abs(y-.08)-.08)<0.||max(u-.007,-y)<0.){ t=t2; alb=vec3(.05); emit=vec3(0.); } if(max(u-.07,abs(y+.012)-.022)<0.){ t=t2; alb=vec3(.5); emit=lc*2.2*lit; } } }
+        else if(n>.5){ vec2 c0=vec2(W*(.62+.12*v),H+.2), c1=c0+vec2(.18,-.75), c2=c1+vec2(-.95,-.34); at=vec3(c2+vec2(.4,.1),.85); if(bar(p,c0,c1,.012)<0.){ t=t2; alb=vec3(.03); emit=vec3(0.); } if(bar(p,c1,c2,.030)<0.){ t=t2; alb=vec3(.5); emit=lc*1.1*lit*fl; } } }
+      vec3 w=vW+V*t, r=h-at, near=lampAt(vW.xz+N.xz*2.5); near=mix(vec3(dot(near,vec3(.3,.55,.15))),near,.45); if(bar_>.5) r.x*=.45; float in_=exp(-h.z*.36)*(.5+.5*smoothstep(-.2,.9,h.y)*smoothstep(H+1.4,H*.4,h.y));
+      vec3 L=((air*.72+near*.8+vec3(.075,.08,.10)*uNight)*in_+lc*lit*.42/(1.+dot(r,r)*.8)+vec3(.030,.027,.024)*uNight)*(.5+.5*smoothstep(0.,.7,nook))+blasts(w)+beams(w);
       col=alb*L+emit;
       /* glass that stayed in the frame */
       float e=max(max(.85*teeth(q.x*1.35+sd*9.,sd)-(H-q.y),.46*teeth(q.x*1.7+sd*5.,sd+1.)-q.y),max(.62*teeth(q.y*1.15+sd*3.,sd+2.)-q.x,.62*teeth(q.y*1.25+sd,sd+3.)-(W-q.x))), g=smoothstep(-px,px,e);
       if(g>0.){ vec3 R=reflect(V,N); float f=.10+.90*pow(1.-max(0.,-dot(V,N)),3.); vec3 env=mix(uSkyHor,uSkyTop,smoothstep(0.,.55,max(R.y,0.)))*(1.+.8*(1.-uNight))+lampAt(vW.xz+R.xz*7./max(.15,abs(R.y)+.1))*.5; float rim=smoothstep(.030+px,.0,e), cr=smoothstep(px*1.2,0.,abs(fract((q.x*.8+q.y)*1.9+sd*7.)-.5)/1.9)*.35;
-        vec3 edge=air*.65+lampAt(vW.xz+N.xz)*.75+vec3(.05,.07,.10)*uNight; edge=mix(vec3(dot(edge,vec3(.3,.55,.15))),edge,.4); col=mix(col,col*.62+env*f+vec3(.62,.90,1.)*edge*(.08+rim*.95+cr),g); }
+        vec3 edge=air*.65+lampAt(vW.xz+N.xz)*.75+vec3(.05,.07,.10)*uNight; edge=mix(vec3(dot(edge,vec3(.3,.55,.15))),edge,.4); col=mix(col,col*.62+env*f+vec3(.62,.90,1.)*edge*(.08+rim*.55+cr),g); }
       float b=min(min(q.x,W-q.x),min(q.y+.04,H-q.y)); col=mix(col,vec3(.05,.05,.07)*(air+lampAt(vW.xz+N.xz)),smoothstep(.055+px,.055-px,b)*.9);
-    } else { /* crumbs: thick under the window, thinner towards the road, every one lights up from another angle */
-      if(uMirror>.5||dist>70.) discard; float away=clamp(vP.y/2.8,0.,1.), end=smoothstep(0.,.5,min(vP.x+.4,vB.x+.4-vP.x)), den=mix(.80,.04,sqrt(away))*end, fine=clamp(dist/26.,0.,1.); vec2 p=vP*mix(7.,3.6,step(.5,fine)), k=floor(p), f=fract(p)-.5; float h1=hash(k+vB.z*17.), h2=hash(k*1.7+vB.z*5.+4.); if(h1>den) discard;
-      vec2 o=f-(vec2(fract(h1*17.),h2)-.5)*.45; float a=h2*6.283, sz=.10+.30*h2*h2; o=mat2(cos(a),sin(a),-sin(a),cos(a))*o; if(abs(o.x)*(1.+fract(h2*7.))+abs(o.y)*1.4>sz) discard;
-      float tw=pow(.5+.5*sin(h2*40.+dot(V,vec3(31.*h2,23.,29.*h1))),10.); vec3 l=air*.55+lampAt(vW.xz)*.8+vec3(.05,.06,.09)*uNight+blasts(vW)*.5+beams(vW)*.4; col=mix(vec3(dot(l,vec3(.3,.55,.15))),l,.55)*vec3(.62,.86,.94)*(.45+2.6*tw); }
+    } else { /* splinters on the pavement: thick under the window, thinner towards the road */
+      if(uMirror>.5||dist>70.) discard; float away=clamp(vP.y/2.8,0.,1.), end=smoothstep(0.,.5,min(vP.x+.4,vB.x+.4-vP.x)), w=foot*.5; vec3 a=shard(vP*4.4,mix(.34,.0,sqrt(away))*end,vB.z,V,w*4.4), b=shard(vP*(dist<26.?12.:4.),mix(.80,.03,sqrt(away))*end,vB.z,V,w*6.); a=a.x>.3?a:b; if(a.x<.3) discard;
+      vec3 l=air*.55+lampAt(vW.xz)*.8+vec3(.05,.06,.09)*uNight+blasts(vW)*.5+beams(vW)*.4; col=mix(vec3(dot(l,vec3(.3,.55,.15))),l,.55)*vec3(.72,.88,.92)*(.32+.50*a.y+2.6*a.z); }
     float fog=1.-exp(-pow(dist*uFogDen,1.25)*exp(-max(0.,vW.y-uMirrorY)*uFogH)); vec3 fc=mix(uSkyHor,uSkyTop,smoothstep(.0,.6,V.y))+uGlowCol*exp(-max(0.,V.y)*7.)*.42*uNight+uMist*pow(max(0.,dot(V,uSunDir)),6.)+uFlash*.4; gl_FragColor=vec4(max(mix(col,fc,clamp(fog,0.,.97)),0.),1.);
   }`;

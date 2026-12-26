@@ -3,6 +3,7 @@ import { BILL, PILE, pileWorth, PRICE } from './prices';
 import { ITEM, PIECE } from './officer';
 
 interface Row { text: string; n: number; amount: number }
+/** Rows about cars. */ const CARS = new Set([...Object.keys(PRICE), 'again', 'paint']);
 export class Bill {
   /** Before the multiplier. */ raw = 0; /** Broken with a hand on the stick, or by a blast of somebody who steers. The first hit alone feeds no fire, and neither does tapping BOOM. */ fuel = 0; lit = false; mult = 1; wrecks = 0; heavies = 0; props = 0; blasts = 0; pieces = 0; houses = 0; bonus = 0; /** Steps of the plan that went up without the player: a tip, not multiplied. */ luck = 0; /** Paid on top so that a plan followed to the end is worth silver. */ round = 0; private rows = new Map<string, Row>(); private pay = 0;
   /** The line of the pile-up: every wreck counts, whoever did it. Not multiplied. */ get pile(): number { return pileWorth(this.wrecks); }
@@ -29,10 +30,11 @@ export class Bill {
   plan(amount: number): void { this.bonus += amount; this.pay++; }
   /** A step that did itself. */ lucky(amount: number): void { this.luck += amount; }
   raise(by: number): void { this.mult = Math.min(BILL.multMax, this.mult + by); }
-  /** Till receipt: dearest things first, the rest in one line, then the multiplier and the plan. Adds up exactly to `total`. */
+  /** Till receipt: dearest things first, what is left in two lines that say what it was (cars, and everything that stood in the street), then the multiplier and the plan. Adds up exactly to `total`. */
   lines(max = 6 - (this.pile ? 1 : 0) - (this.round ? 1 : 0) - (this.luck ? 1 : 0)): { text: string; amount: number }[] {
-    const all = [...this.rows.values()].filter((r) => r.amount > 0).sort((a, b) => b.amount - a.amount), out: { text: string; amount: number }[] = [], top = all.length > max ? all.slice(0, max - 1) : all; for (const r of top) out.push({ text: r.n > 1 ? `${r.n} x ${r.text}` : r.text, amount: Math.round(r.amount) });
-    if (all.length > max) out.push({ text: 'Everything else', amount: Math.round(all.slice(max - 1).reduce((s, r) => s + r.amount, 0)) });
+    const all = [...this.rows].filter(([, r]) => r.amount > 0).sort((a, b) => b[1].amount - a[1].amount), out: { text: string; amount: number }[] = [], put = (r: Row): void => { out.push({ text: r.n > 1 ? `${r.n} x ${r.text}` : r.text, amount: Math.round(r.amount) }); }, k = all.length > max ? Math.max(1, max - 2) : all.length; for (const [, r] of all.slice(0, k)) put(r);
+    const rest = all.slice(k), on = (r: [string, Row][], n: boolean, text: string): void => { if (r.length === 1) put(r[0][1]); else if (r.length) put({ text, n: n ? r.reduce((s, q) => s + (q[0] === 'again' ? 0 : q[1].n), 0) : 1, amount: r.reduce((s, q) => s + q[1].amount, 0) }); };
+    on(rest.filter(([q]) => CARS.has(q)), true, 'Cars, all sorts'); on(rest.filter(([q]) => !CARS.has(q)), false, all.slice(0, k).some(([q]) => q === 'prop') ? 'Odds and ends' : 'Street furniture and the rest'); out.sort((a, b) => b.amount - a.amount);
     const sum = out.reduce((s, r) => s + r.amount, 0), full = this.total - this.pile - this.bonus - this.luck - this.round; if (this.mult > 1 || full !== sum) out.push({ text: `Multiplier x${this.mult}`, amount: full - sum }); if (this.pile) out.push({ text: `Pile-up, ${this.wrecks} cars`, amount: this.pile }); if (this.bonus) out.push({ text: `Went to plan (${this.pay})`, amount: this.bonus }); if (this.luck) out.push({ text: 'Lucky bonus', amount: this.luck }); if (this.round) out.push({ text: 'Rounded up to silver', amount: this.round }); return out;
   }
 }

@@ -87,7 +87,7 @@ const VERT = /* glsl */`
     attribute vec4 aKeyA, aKeyB; uniform highp usampler2D uPal;
   #endif
   varying vec3 vCol, vN, vW; varying float vAo, vDmg; flat varying int vKind; varying vec3 vSurf; uniform float uTurf;
-  #if defined(CAR)||defined(POD)
+  #if defined(CAR)||defined(POD)||defined(PROP)
     flat varying float vHide;
   #endif
   ${COMMON}
@@ -131,15 +131,21 @@ const VERT = /* glsl */`
         cUv=vec2(ivec2(k.zw&4194303u)-2097152)/4096.+vec2(ivec2(uvec2(r.w>>8u,r.w>>12u)&15u)-8)*512.; }
     #endif
     #ifdef STOCK
-      vec3 dye=vec3(1.); if(uStockN>0){
+      vec3 dye=vec3(1.); vHide=0.; if(uStockN>0){
         int i=gl_VertexID/uStockN, v=gl_VertexID-i*uStockN; ivec2 at=ivec2((i%512)*2,i/512); vec4 a=texelFetch(uStand,at,0), b=texelFetch(uStand,at+ivec2(1,0),0); v+=int(a.w+.5);
         at=ivec2((v%512)*3,v/512); vec4 c=texelFetch(uStock,at,0), d=texelFetch(uStock,at+ivec2(1,0),0), e=texelFetch(uStock,at+ivec2(2,0),0); vec3 q=bytes(e.x); n=max((bytes(c.w)-128.)/127.,-1.);
+        if(q.y>1.5){ /* a brush of a car wash turns, and swings out of the way of the car: it hangs from its upper end */ float t=uTime*4.6+a.x, x=cos(t), y=sin(t), k=clamp(1.-c.y*.36,0.,1.); vec2 o=a.xz-uSee.xz; float r=max(length(o),.01); c.xz=vec2(c.x*x+c.z*y,c.z*x-c.x*y); n.xz=vec2(n.x*x+n.z*y,n.z*x-n.x*y); o*=max(0.,2.7-r)/r*k*(1.6-.6*k); c.xz+=vec2(b.x*o.x-b.y*o.y,b.y*o.x+b.x*o.y); }
         p=vec3(b.x*c.x+b.y*c.z,length(b.xy)*c.y,b.x*c.z-b.y*c.x)+a.xyz; n=vec3(b.x*n.x+b.y*n.z,length(b.xy)*n.y,b.x*n.z-b.y*n.x);
-        cCol=vec4(bytes(d.z),q.x)/255.; cMat=vec4(bytes(d.w),q.y); cCol2=vec4(bytes(e.y),q.z); cUv=d.xy; if(int(cMat.x+.5)==1) dye=vec3(floor(b.z/4096.)/4095.,mod(b.z,4096.)/4095.,b.w); }
+        cCol=vec4(bytes(d.z),q.x)/255.; cMat=vec4(bytes(d.w),q.y); cCol2=vec4(bytes(e.y),q.z); cUv=d.xy; if(int(cMat.x+.5)==1) dye=vec3(floor(b.z/4096.)/4095.,mod(b.z,4096.)/4095.,fract(b.w)*2.);
+        /* a part of a house that stands between the lens and the car is not there at all: a wall, a roof or a brush drawn in dots over the car looks like a fault. Its box, a little larger, against the line from the lens to the car */
+        if(b.w>=1.&&uSee.w>.5&&uMirror<.5){ float k=1./dot(b.xy,b.xy), g=floor(b.w); vec3 h=vec3(mod(g,16.),mod(floor(g/16.),16.),floor(g/256.))*.2, A=cameraPosition-a.xyz, D=uSee.xyz-cameraPosition; A=vec3(b.x*A.x-b.y*A.z,0.,b.y*A.x+b.x*A.z)*k+vec3(0.,A.y*sqrt(k)-h.y,0.); D=vec3(b.x*D.x-b.y*D.z,0.,b.y*D.x+b.x*D.z)*k+vec3(0.,D.y*sqrt(k),0.);
+          h+=vec3(.75,.35,.75); D+=step(abs(D),vec3(1e-4))*1e-4; vec3 l=-A/D, w=abs(h/D), t0=l-w, t1=l+w; float on=max(t0.x,max(t0.y,t0.z)), off=min(t1.x,min(t1.y,t1.z)); vHide=on<off&&off>0.&&on<.9?1.:-1.; } }
     #endif
     vKind=int(cMat.x+.5); vSurf=vec3(cMat.y/255., cMat.z/255., cMat.w); vCol=toLin(cCol.rgb); vAo=cCol.a; vDmg=0.;
     #ifdef STOCK
       vCol*=dye;
+    #elif defined(PROP)
+      vHide=0.;
     #endif
     #if defined(CAR)||defined(POD)
       int part=int(cMat.w+.5); vO=p; vWh=vec3(9.); if(part>=10&&part<=13&&dot(uPiv[0],uPiv[0])>0.) vWh=p-uPiv[part-10];
@@ -216,6 +222,9 @@ const VERT = /* glsl */`
       { vec3 off=n*inversesqrt(max(dot(n,n),1e-12)); vShA=(uShMA*vec4(vW+off*.07,1.)).xyz; vShB=(uShMB*vec4(vW+off*.4,1.)).xyz; }
     #endif
     gl_Position=projectionMatrix*viewMatrix*w;
+    #ifdef STOCK
+      if(vHide>.5&&projectionMatrix[2][3]<-.5) gl_Position=vec4(2.,2.,2.,1.); /* its shadow stays: light looks straight, not in perspective */
+    #endif
     #if (defined(CAR)||defined(POD))&&!defined(GLASSY)
       if(vKind==${Kind.LENS}) gl_Position=vec4(2.,2.,2.,1.); /* a clear cover is drawn with the panes or not at all */
     #endif
@@ -225,7 +234,7 @@ const VERT = /* glsl */`
 const FRAG = /* glsl */`
   precision highp float; precision highp sampler2DShadow; precision highp samplerCube; precision mediump sampler2DArray;
   varying vec3 vCol, vN, vW; varying float vAo, vDmg; flat varying int vKind; varying vec3 vSurf;
-  #if defined(CAR)||defined(POD)
+  #if defined(CAR)||defined(POD)||defined(PROP)
     flat varying float vHide;
   #endif
   ${COMMON}
@@ -401,7 +410,11 @@ const FRAG = /* glsl */`
         if(vHide>0.&&uMirror<.5&&holes()<vHide) discard;
       #else
       /* see through whatever stands between the camera and the player's car: holes, and nothing at all in the middle. The edge is short and what is gone is gone to the last dot: a hundredth that stays is a grid of dots over the whole picture */
-      bool ground=vN.y>.7&&vW.y<uSee.y+.1; if(uSee.w>.5&&uMirror<.5&&vKind!=${Kind.WATER}&&!ground){ vec3 sa=vW-cameraPosition, sb=uSee.xyz-cameraPosition; float st=dot(sa,sb)/dot(sb,sb);
+      bool ground=vN.y>.7&&vW.y<uSee.y+.1;
+      #ifdef PROP
+        ground=ground||vHide<-.5; /* parts of houses are there or they are not (vertex shader) */
+      #endif
+      if(uSee.w>.5&&uMirror<.5&&vKind!=${Kind.WATER}&&!ground){ vec3 sa=vW-cameraPosition, sb=uSee.xyz-cameraPosition; float st=dot(sa,sb)/dot(sb,sb);
         #ifdef PROP
           /* chairs, cones and crates stay whole, they are gone in a moment anyway. A tree is wider than the car: a bigger window, and nothing at all right in front of the lens */
           if(length(cross(sa,sb))/length(sb)<1.5&&holes()<smoothstep(2.6,2.1,length(sa))) discard;
@@ -411,8 +424,8 @@ const FRAG = /* glsl */`
         #endif
         if(st>.01&&st<far){ float sr=(.45+1.25*min(st,1.))*wide, sd=length(cross(sa,sb))/(length(sb)*max(st,1.));
         if(sd<sr&&holes()<smoothstep(sr,sr*.82,sd)) discard; } }
-      /* the same screen of holes, bigger: whatever comes close to the lens of a crash, and the roof the wreck lies under */
-      if(uLens.y>0.&&uMirror<.5&&vKind!=${Kind.WATER}&&!ground&&dot(uSee.xyz,uSee.xyz)>0.){ vec3 la=vW-cameraPosition;
+      /* the same screen of holes, bigger: whatever comes close to the lens of a crash, and the roof the wreck lies under or flies over (from there its top looks like ground, a white plain over half of the picture) */
+      if(uLens.y>0.&&uMirror<.5&&vKind!=${Kind.WATER}&&(!ground||(uLid.w>0.&&vW.y>uLid.y))&&dot(uSee.xyz,uSee.xyz)>0.){ vec3 la=vW-cameraPosition;
         #ifdef PROP
           float gone=1.-smoothstep(min(uLens.y,2.6)*.72,min(uLens.y,2.6)*.86,length(la));
         #else

@@ -38,6 +38,8 @@ export class Chain implements ChainView {
     this.refill();
     return n === 0;
   }
+  /** Something on top for the multiplier: a long chain of bangs at its third, sixth and tenth. */
+  push(steps: number): void { this.steps += steps * (this.quick > 0 ? this.climb : 1); this.mult = Math.max(1, Math.round(softMult(this.steps) * 100) / 100); }
   /** More of the action already counted: points only, no multiplier. */
   grow(label: string, points: number, refill = true): void {
     if (!this.active) return;

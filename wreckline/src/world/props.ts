@@ -23,6 +23,7 @@ import type { ShopGlass } from './shopglass';
 import { Stock } from './stock';
 import type { PropBoom } from './propboom';
 import { partMesh } from './houseparts';
+import { U } from '../render/midnight';
 import { frontMesh } from './propdefs-fronts';
 
 /** Real bodies and cheap bits. Of the bodies houses may have HOUSE at a time: a house beside a pile-up takes nothing from it, and the other way round. (replay/tape.ts knows these numbers too.) */
@@ -358,7 +359,7 @@ export class Props implements IProps {
       const small = s * (1 - .34 * clamp((c.size - .75) / .9, 0, 1)); // a whole shop counter tumbling over the bonnet hides the road: the biggest slabs lose their edges as they break off
       const r = this.spawn(c, x + ox * s, y + A.y * s + .03, z + oz * s, TQ, small, by, !!d.part); if (!r) break; made++; this.setMass(r, Math.max(2, (d.mass / n) * clamp(c.size, .5, 1.4))); r.r = cr; r.g = cg; r.b = cb;
       const f = lerp(1.08, .50, up) * rng.range(.72, 1.08), big = clamp((c.size - .6) / 1.2, 0, 1), way = rng.range(-1, 1), side = (way + Math.sign(way || 1) * big * .9) * (1.2 + sp * (.13 + big * .07)), l = Math.hypot(ox, oz) + .3, out = 1.2 + sp * .07;
-      set3(A, vx * f + (ox / l) * out - (vz / (sp || 1)) * side, vy * .5 + 1.4 + sp * .075 * (1 + up) + rng.next() * (1.5 + sp * .05) * (1 - big * .5), vz * f + (oz / l) * out + (vx / (sp || 1)) * side); r.body.setLinvel(A, true);
+      set3(A, vx * f + (ox / l) * out - (vz / (sp || 1)) * side, vy * .5 + 1.4 + sp * .075 * (1 + up) + rng.next() * (1.5 + sp * .05) * (1 - big * .5), vz * f + (oz / l) * out + (vx / (sp || 1)) * side); if (d.part && d.material === 'glass') A.y = A.y * .3 - .8; /* what is left of a window frame drops */ r.body.setLinvel(A, true);
       const w = clamp(2 + sp * .32, 2, 15) * (.5 + rng.next()) / Math.max(.7, c.size); set3(W, rng.range(-w, w), rng.range(-w, w), rng.range(-w, w)); r.body.setAngvel(W, true);
     }
     this.fresh += made;
@@ -532,7 +533,7 @@ export class Props implements IProps {
   /** Every new prop gets its line in the stock. */
   private enter(): void {
     const D = this.draw; if (!D || !this.raw.length) return; const S = (this.stock ??= new Stock(D.flat)); if (!this.views.length) this.views.push(new View(D, 'props-cell', [true, false, false], ROOM.cell, S.mat), new View(D, 'props-shade', [false, true, false], ROOM.shade, S.mat), new View(D, 'props-mirror', [false, false, true], ROOM.mirror, S.mat));
-    for (const i of this.raw) { const m = this.kinds[this.type[i]].lo; if (!m) continue; S.shape(m); S.stand(i, m, this.mats, i * 16, this.tint, i * 3); } this.raw = []; S.flush(); this.dirty = true;
+    for (const i of this.raw) { const m = this.kinds[this.type[i]].lo; if (!m) continue; S.shape(m); const d = this.kinds[this.type[i]].def; S.stand(i, m, this.mats, i * 16, this.tint, i * 3, d.part && d.part !== 'floor' && d.part !== 'ruin' ? d.half : undefined); } this.raw = []; S.flush(); this.dirty = true;
     for (const c of this.cells) if (c.dirty) { c.list.sort((a, b) => this.kinds[this.type[b]].cull2 - this.kinds[this.type[a]].cull2 || a - b); c.dirty = false; }
   }
   private raw: number[] = [];
@@ -558,6 +559,8 @@ export class Props implements IProps {
   private inside(i: number, k: Kind, d2: number): boolean { const o = i * 4, s = this.size[i], h = k.height * s * .5; BALL.center.set(this.pos[o], this.pos[o + 1] + h, this.pos[o + 2]); BALL.radius = h + k.radius * s + 2.5 + Math.sqrt(d2) * .1; return FR.intersectsSphere(BALL); }
   /** Big pieces tumbling past the camera shrink away instead of covering the screen. */
   private lensGap(x: number, y: number, z: number, size: number): number { if (size < .2) return 1; const p = this.g.gfx.camera.position; if (size < .4) return Math.min(1, Math.max(.001, (Math.hypot(x - p.x, y - p.y, z - p.z) - .4) * .13 / size)); const d = Math.hypot(x - p.x, y - p.y, z - p.z) - Math.min(size, 2.2) * .8, far = 1.6 + Math.min(size, 2.2) * 1.5; return d >= far ? 1 : Math.max(.001, d <= .5 ? .001 : (d - .5) / (far - .5)); }
+  /** A loose piece of a house between the lens and the player's car is not drawn at all, like the parts that still stand (midnight.ts, vHide): no wall may tumble across the picture in dots. */
+  private inWay(x: number, y: number, z: number, size: number): boolean { const s = U.uSee.value; if (s.w < .5 || size < .5) return false; const c = this.g.gfx.camera.position, dx = s.x - c.x, dy = s.y - c.y, dz = s.z - c.z, X = x - c.x, Y = y - c.y, Z = z - c.z, t = (X * dx + Y * dy + Z * dz) / Math.max(.01, dx * dx + dy * dy + dz * dz); return t > .02 && t < .9 && (X - dx * t) ** 2 + (Y - dy * t) ** 2 + (Z - dz * t) ** 2 < (size * .55 + .55) ** 2; }
   /**
    * Everything loose in one mesh. Colours are rewritten only when the cast changes, poses only while something in it moves.
    * What cannot be seen is not in it: things outside the picture stay only close by (their shadow or their mirror image may reach into it), and for those the simple version will do.
@@ -578,8 +581,8 @@ export class Props implements IProps {
     const grew = S.need(Math.max(v, 3000), Math.max(ni, 7000)); if (!this.soupMesh || grew) { const g = S.geometry(); changed = true; if (this.soupMesh) { this.soupMesh.geometry.dispose(); this.soupMesh.geometry = g; } else { this.soupMesh = this.draw!.put(g, 'props-loose', true, true, true); this.soupMesh.frustumCulled = false; this.soupMesh.onBeforeRender = (_r, _s, cam, geo) => { if (cam.layers.mask & 1) geo.setDrawRange(0, this.soupB); else geo.setDrawRange(this.soupA, this.soup.ni - this.soupA); }; } }
     const N = this.partN, Q = this.parts; if (changed) { S.nv = S.ni = 0; for (let i = 0; i < N; i++) { if (i === a0) this.soupA = S.ni; if (i === b0) this.soupB = S.ni; const { r, l, m } = Q[i]; if (r) S.skin(m, r.r, r.g, r.b, r.glow, r.kind < 0); else S.skin(m, l!.r, l!.g, l!.b, 1, l!.piece.part); } if (a0 === N) this.soupA = S.ni; if (b0 === N) this.soupB = S.ni; }
     let at = 0; for (let i = 0; i < N; i++) {
-      const { r, l, m: mesh } = Q[i]; if (l) { const s = (l.age > l.life ? Math.max(.001, 1 - (l.age - l.life) / SMASH.fade) : 1) * (l.scale ?? 1) * this.lensGap(l.p.x, l.p.y, l.p.z, l.piece.size); mat3(T, l.q, s, l.p.x, l.p.y, l.p.z); S.pose(mesh, at, T, s); at += mesh.geometry.attributes.position.count; continue; } if (!r) continue;
-      const a = r.pp, b = r.p, q = r.pq, w = r.q, sg = q.x * w.x + q.y * w.y + q.z * w.z + q.w * w.w < 0 ? -alpha : alpha; TQ.x = q.x * k + w.x * sg; TQ.y = q.y * k + w.y * sg; TQ.z = q.z * k + w.z * sg; TQ.w = q.w * k + w.w * sg; const m = 1 / (Math.sqrt(TQ.x * TQ.x + TQ.y * TQ.y + TQ.z * TQ.z + TQ.w * TQ.w) || 1), ax = a.x * k + b.x * alpha, ay = a.y * k + b.y * alpha, az = a.z * k + b.z * alpha, z = (1 - Math.min(1, r.shrink)) * this.lensGap(ax, ay, az, r.mesh.size), s = r.scale * z; TQ.x *= m; TQ.y *= m; TQ.z *= m; TQ.w *= m;
+      const { r, l, m: mesh } = Q[i]; if (l) { const s = (l.age > l.life ? Math.max(.001, 1 - (l.age - l.life) / SMASH.fade) : 1) * (l.scale ?? 1) * (l.piece.part && (l.fall ? (rotate(A, l.q, set3(A, 0, l.piece.half.y * l.scale, 0)), this.inWay(l.p.x + A.x, l.p.y + A.y, l.p.z + A.z, l.piece.size)) : this.inWay(l.p.x, l.p.y, l.p.z, l.piece.size)) ? .001 : this.lensGap(l.p.x, l.p.y, l.p.z, l.piece.size)); mat3(T, l.q, s, l.p.x, l.p.y, l.p.z); S.pose(mesh, at, T, s); at += mesh.geometry.attributes.position.count; continue; } if (!r) continue;
+      const a = r.pp, b = r.p, q = r.pq, w = r.q, sg = q.x * w.x + q.y * w.y + q.z * w.z + q.w * w.w < 0 ? -alpha : alpha; TQ.x = q.x * k + w.x * sg; TQ.y = q.y * k + w.y * sg; TQ.z = q.z * k + w.z * sg; TQ.w = q.w * k + w.w * sg; const m = 1 / (Math.sqrt(TQ.x * TQ.x + TQ.y * TQ.y + TQ.z * TQ.z + TQ.w * TQ.w) || 1), ax = a.x * k + b.x * alpha, ay = a.y * k + b.y * alpha, az = a.z * k + b.z * alpha, z = (1 - Math.min(1, r.shrink)) * (r.house && this.inWay(ax, ay, az, r.mesh.size) ? .001 : this.lensGap(ax, ay, az, r.mesh.size)), s = r.scale * z; TQ.x *= m; TQ.y *= m; TQ.z *= m; TQ.w *= m;
       rotate(A, TQ, set3(A, r.dx, r.dy * z, r.dz)); mat3(T, TQ, s, ax + A.x, ay + A.y, az + A.z); S.pose(mesh, at, T, s); at += mesh.geometry.attributes.position.count;
     }
     const g = this.soupMesh.geometry, send = (a: THREE.BufferAttribute, c: number): void => { a.clearUpdateRanges(); a.addUpdateRange(0, c * a.itemSize); a.needsUpdate = true; }; g.setDrawRange(0, this.soupB); this.soupMesh.visible = true; send(g.attributes.position as Attr, at); send(g.attributes.normal as Attr, at); if (changed) { for (const q of ['aCol', 'aMat', 'uv', 'aCol2']) send(g.attributes[q] as Attr, at); send(g.index!, S.ni); }

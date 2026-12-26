@@ -30,6 +30,13 @@ export function ontoWay(g: Game, nav: Nav, v: Vehicle, goal: Goal, out: Spot, /*
     where = Math.max(4, Math.min(where, end)); }
   const h = nav.headingAt(e, where); nav.pointAt(e, where, P); settle(g, v, P, h, e.half, out); return true;
 }
+/** Metres a car stays on the street from here if nobody steers, `most` at the most. */
+export function straight(w: Game['world'], s: { pos: V3; heading: number }, most = 260): number { const dx = -Math.sin(s.heading), dz = -Math.cos(s.heading); for (let q = 0; q < most; q += 5) { P.x = s.pos.x + dx * q; P.z = s.pos.z + dz * q; P.y = w.groundY(P.x, P.z); const n = w.nearestLane(P, 30); if (!n || n.dist > ((n.lane as { width?: number }).width ?? 4) / 2 + 0.6) return q; } return most; }
+/** The place on the road next to `at`, or, when the street bends there, one a few car lengths up or down the street from where it runs straight for longer: nobody should begin a run with a corner in the first second. Still the same corner of the city: 40 m at most. */
+export function straightBy(w: Game['world'], at: { pos: V3; heading: number }, reach = 40): { pos: V3; heading: number } {
+  let best = w.resetPoint(at.pos, at.heading), far = straight(w, best); const dx = -Math.sin(best.heading), dz = -Math.cos(best.heading), o = best.pos; for (let q = 10; q <= reach && far < 200; q += 10) for (const e of [-q, q]) { const x = o.x + dx * e, z = o.z + dz * e, s = w.resetPoint({ x, y: w.groundY(x, z), z }, best.heading), l = straight(w, s); if (l > far + 20 && Math.hypot(s.pos.x - o.x, s.pos.z - o.z) <= reach + 2) { far = l; best = s; } }
+  return best;
+}
 const Q: V3 = { x: 0, y: 0, z: 0 };
 /**
  * The road a car can drive to from where it stands: the nearest one, unless that one lies above or below it behind a wall (the promenade seen from the

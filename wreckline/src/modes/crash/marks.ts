@@ -11,7 +11,7 @@ import { LIGHT_PAINT, LIGHT_PAINT_GLSL } from '../../render/glow';
 import { U } from '../../render/midnight';
 import type { At, CrashSite } from '../../world/districts/data';
 import { allSites, isOpen, medalOf } from './list';
-import { RING } from './prices';
+import { OFFER, RING } from './prices';
 
 const COL_V = /* glsl */`
   attribute vec2 aQ; attribute float aPart; attribute vec4 iPos; /* place, state 0 open 1 gold 2 closed, +4 = another one is chosen */ varying vec2 vQ; varying float vPart, vK, vS, vD;
@@ -71,7 +71,7 @@ export class CrashMarks {
     const key = one + S.map((s) => s.id + medalOf(d, s.id) + isOpen(d, s.level)).join(); if (key !== this.key) { this.key = key; const a = this.pos.array as Float32Array; this.n = 0; for (const s of S) { if (this.n >= 24) break; a.set([s.ring.x, s.ring.y ?? this.g.world.groundY(s.ring.x, s.ring.z), s.ring.z, (!isOpen(d, s.level) ? 2 : medalOf(d, s.id) === 3 ? 1 : 0) + (one && one !== s.id ? 4 : 0)], this.n++ * 4); } this.pos.needsUpdate = true; (this.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = this.n; } this.mesh.visible = this.n > 0;
   }
   /** The open site whose ring the player is in. */
-  inside(radius = RING, /** The one the player is driving to: near enough is there. */ goal = ''): CrashSite | null { const P = this.g.vehicles.player.pos; for (const s of allSites()) { const dx = P.x - s.ring.x, dz = P.z - s.ring.z; const R = s.id === goal ? Math.max(radius, 22) : radius; if (dx * dx + dz * dz < R * R && Math.abs(P.y - (s.ring.y ?? this.g.world.groundY(s.ring.x, s.ring.z))) < 4 && isOpen(this.g.save.d, s.level)) return s; } return null; }
+  inside(radius = RING, /** The one the player is driving to: near enough is there. */ goal = ''): CrashSite | null { const P = this.g.vehicles.player.pos; for (const s of allSites()) { const dx = P.x - s.ring.x, dz = P.z - s.ring.z; const R = s.id === goal ? Math.max(radius, OFFER.ring) : radius; if (dx * dx + dz * dz < R * R && Math.abs(P.y - (s.ring.y ?? this.g.world.groundY(s.ring.x, s.ring.z))) < 4 && isOpen(this.g.save.d, s.level)) return s; } return null; }
 }
 
 /** Arrows on the road and pickups of one site. */

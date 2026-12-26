@@ -3,13 +3,17 @@ export type Kid = Node | string | null | undefined | false;
 
 /** Names of buttons keep their capital inside a sentence, so that a hint and the button it talks about look the same. */
 const BUTTON = /\b(turbo|drift|brake|bank|boom|lights|reset|gas|slow|detonate)\b(?! by| time| motion)/g;
+/** Names of people, cars and weapons, which the game writes in capitals like everything else: they keep theirs inside a sentence ("KID STATIC WRECKED" becomes "Kid Static wrecked"). ui.ts hands them in. */
+let NAMES: RegExp | null = null; const SPELL = new Map<string, string>();
+export function proper(L: readonly string[]): void { for (const n of L) SPELL.set(n.toLowerCase(), title(n)); NAMES = new RegExp(`\\b(${[...SPELL.keys()].sort((a, b) => b.length - a.length).map((k) => k.replace(/[^\w ]/g, '\\$&')).join('|')})\\b`, 'g'); }
 /**
  * The game and its data write short messages in capitals; on the screen they are ordinary sentences: "HOLD DRIFT, LET GO ON GO" becomes "Hold Drift, let go on Go". Keys keep their capital as well: "Hold S and A or D", "Let go of RT".
  * Anything with a small letter in it is somebody's name or already a sentence and stays as it is. Where capitals are the look (call-outs, small labels) CSS makes them.
  */
 export function sentence(s: string): string {
   if (/[a-z]{2}/.test(s) || !/[A-Z]{2}/.test(s)) return s; if (/^(KM\/H|MPH)$/.test(s)) return s.toLowerCase();
-  return s.toLowerCase().replace(BUTTON, (w) => w[0].toUpperCase() + w.slice(1)).replace(/\b(on|at) go\b/, '$1 Go').replace(/\b(tap|hold|press) fire\b/g, '$1 Fire').replace(/\b(hold|press|of|and|or) ([wsdxefhqr]|[lr][tb3]|a(?= or d\b))\b/g, (_, w: string, k: string) => `${w} ${k.toUpperCase()}`).replace(/(^|[.!?] +)(?!x\d)([a-z])/g, (_, a: string, b: string) => a + b.toUpperCase()).replace(/\b(\d[\d.,]*)k\b/g, '$1K');
+  let t = s.toLowerCase().replace(BUTTON, (w) => w[0].toUpperCase() + w.slice(1)).replace(/\bthe Lights\b/g, 'the lights') /* those of the start */; if (NAMES) t = t.replace(NAMES, (n) => SPELL.get(n) ?? n);
+  return t.replace(/\b(on|at) go\b/, '$1 Go').replace(/\b(tap|hold|press) fire\b/g, '$1 Fire').replace(/\b(hold|press|of|and|or) ([wsdxefhqr]|[lr][tb3]|a(?= or d\b))\b/g, (_, w: string, k: string) => `${w} ${k.toUpperCase()}`).replace(/(^|[.!?] +)(?!x\d)([a-z])/g, (_, a: string, b: string) => a + b.toUpperCase()).replace(/\b(\d[\d.,]*)k\b/g, '$1K');
 }
 /** A name written in capitals in the data: "DUNE RAT" becomes "Dune Rat". */
 export const title = (s: string): string => (/[a-z]/.test(s) ? s : s.toLowerCase().replace(/(^|[\s&(-])(?!x\d)([a-z])/g, (_, a: string, b: string) => a + b.toUpperCase()));

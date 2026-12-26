@@ -33,8 +33,10 @@ describe('daylight', () => {
   test('rain by day still makes a mirror, a storm turns the lamps on', () => { const { sky } = make(); sky.setHour(13); sky.setWeather('rain', 0); expect(U.uWet.value).toBeGreaterThan(0.9); sky.setWeather('storm', 0); expect(sky.night).toBeGreaterThan(0.4); });
 });
 
-test('the first two rushes of a new player: full daylight, long shadows, dry road, and everything else of the event as always', () => {
-  const rush = eventById('rush')!, e = rushFor(rush, 0), { sky, light } = make(); light.event(e); expect(sky.night).toBe(0); expect(U.uWet.value).toBeLessThan(0.1); expect(U.uFogDen.value).toBeLessThan(0.0016); expect(lightAt(e.hour)).toBe('day'); const s = U.uSunDir.value; expect(s.y).toBeGreaterThan(0.2); expect(s.y).toBeLessThan(0.65); expect(U.uSunCol.value.r).toBeGreaterThan(U.uSunCol.value.b * 1.2); expect(U.uSunCol.value.r).toBeGreaterThan(1);
+test('the first two rushes of a new player: a low golden sun, bright enough to see the street, and it does not change while one drives', () => {
+  const rush = eventById('rush')!, e = rushFor(rush, 0), { sky, light, run } = make(); light.home(); const title = { h: sky.w.hour, sun: U.uSunCol.value.clone(), dir: { ...sky.sunDir } }; light.event(e); expect(lightAt(e.hour)).toBe('sunset'); expect(Math.abs(sky.w.hour - title.h)).toBeLessThan(0.15); // the light of the title picture: nothing jumps at the start
+  const s = U.uSunDir.value, c = U.uSunCol.value, lum = (q: { r: number; g: number; b: number }) => 0.3 * q.r + 0.55 * q.g + 0.15 * q.b; expect(sky.night).toBeLessThan(0.45); expect(U.uWet.value).toBeLessThan(0.4); /* no rain, only the sheen of the evening */ expect(U.uFogDen.value).toBeLessThan(0.0025); expect(s.y).toBeGreaterThan(0.2); expect(s.y).toBeLessThan(0.4); expect(c.r).toBeGreaterThan(c.b * 2); expect(c.r).toBeGreaterThan(1); expect(lum(c) + lum(U.uAmbUp.value)).toBeGreaterThan(0.8);
+  const was = c.clone(); run(130); expect(Math.abs(c.r - was.r) / was.r).toBeLessThan(0.1); expect(sky.w.hour).toBeLessThan(18.55);
   for (const k of ['id', 'mode', 'time', 'goals', 'traffic', 'district', 'jobs'] as const) expect(e[k], k).toBe(rush[k]); expect(rushFor(rush, 1)).toBe(e); expect(rushFor(rush, 2)).toBe(rush); expect(rushFor(eventById('race-glass')!, 0)).toBe(eventById('race-glass'));
 });
 

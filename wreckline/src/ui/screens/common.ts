@@ -8,6 +8,8 @@ import { levelProgress } from '../../tasks/economy';
 import { lightAt } from '../../modes/events';
 import { Txt, btn, commas, el, title, type Kid } from '../dom';
 import { icon } from '../icons';
+import { chooseGear, gearOf } from '../../weapons/gear';
+import { WEAPONS } from '../../weapons/defs';
 import { at, rectOf } from '../stage';
 
 export type UiSound = 'move' | 'tap' | 'back' | 'buy' | 'no' | 'star' | 'count' | 'go' | 'open';
@@ -26,6 +28,7 @@ export interface Shell {
   /** The garage, with this vehicle on the floor. */ showCar(id: string): void;
   /** The one clear next step (next.ts), for the title and the menu. */ step(): Step;
   /** The two buttons of the last run's results, and the line beside them (next.ts). */ after(): After;
+  /** The settings, open at this switch. */ setting(id: string): void;
   /** Into a vehicle that was just won, and what that starts, in words. */ ride(id: string): { where: string; go(): void };
   /** The garage, open at what the scrap buys. */ shop(tab: string): void;
   /** Start it, in this vehicle if one is named. */ go(s: Step, car?: string): void;
@@ -86,6 +89,11 @@ export function stars(n: number, of = 3): HTMLElement { const r = el('span', 'st
 export const lightMark = (hour: number, word = true): HTMLElement => { const l = lightAt(hour), s = el('span', 'lit l-' + l, icon(l === 'morning' ? 'day' : l), word ? l[0].toUpperCase() + l.slice(1) : null); s.setAttribute('aria-label', l); return s; };
 /** Free roam: which time of day. The same control in the pause menu and in the settings. */
 export const roamLight = (sh: Shell, label = 'Free roam light', sub = 'Cycle: day and night take turns.'): Control => choice(sh, label, sub, [['day', 'DAY'], ['sunset', 'SUNSET'], ['night', 'NIGHT'], ['cycle', 'CYCLE']], () => sh.g.settings.v.roamLight, (v) => sh.g.settings.set({ roamLight: v }));
+
+/** A weapon that was just won: what it does, and one button that puts it on the roof, here and now. `cls` = the look of the cards around it. Null = no weapon has this name. */
+export function gearCard(g: Game, name: string, small: string, cls: string, sound: (n: 'buy' | 'tap') => void): HTMLElement | null {
+  const w = WEAPONS.find((q) => q.name === name.toUpperCase()); if (!w) return null; const on = (): boolean => gearOf(g.save.d).id === w.id, em = el('em', 'un-dr', on() ? 'On the roof' : 'Put it on'), e = btn({ cls: `${cls} gearc nav`, aria: `${title(w.name)}: put it on the roof`, act: () => { if (on() || !chooseGear(g.save, w.id)) { sound('tap'); return; } sound('buy'); g.haptics.pulse(0.5, 35); em.textContent = 'On the roof'; e.classList.add('worn'); } }, icon(w.icon as never), el('div', '', el('small', '', small), el('b', '', title(w.name)), el('span', '', w.blurb.split('. ')[0].replace(/\.$/, ''))), em); e.classList.toggle('worn', on()); return e;
+}
 
 // ------------------------------------------------------------------ value controls
 export interface Control { root: HTMLElement; sync(): void }

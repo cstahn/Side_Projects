@@ -7,8 +7,8 @@ import { Rng } from '../src/core/rng';
 import { kit } from './bangs-kit';
 
 /** The conductor alone, with a clock and a camera at `eye`. */
-function desk(o: { eye?: V3; beat?: number; ahead?: (p: V3) => boolean; more?: (s: Slot, c: Conductor) => void } = {}) {
-  const log: { t: number; s: Slot; n: number }[] = []; let t = 0; const c: Conductor = new Conductor({ eye: () => o.eye ?? v3(), beat: () => o.beat ?? CHAIN.beat, ahead: o.ahead ?? (() => false), fire: (s) => { s.then?.(); log.push({ t, s: { ...s, pos: { ...s.pos } }, n: c.heard(s.pos) }); o.more?.(s, c); } });
+function desk(o: { eye?: V3; beat?: number; sees?: (p: V3) => boolean; ahead?: (p: V3) => boolean; more?: (s: Slot, c: Conductor) => void } = {}) {
+  const log: { t: number; s: Slot; n: number }[] = []; let t = 0; const c: Conductor = new Conductor({ eye: () => o.eye ?? v3(), beat: () => o.beat ?? CHAIN.beat, ahead: o.ahead ?? (() => false), sees: o.sees, fire: (s) => { s.then?.(); log.push({ t, s: { ...s, pos: { ...s.pos } }, n: c.heard(s.pos) }); o.more?.(s, c); } });
   return { c, log, run: (s: number) => { for (let i = 0; i < Math.round(s * 60); i++) { c.step(1 / 60); t += 1 / 60; } }, gaps: () => log.slice(1).map((e, i) => e.t - log[i].t) };
 }
 const drum = (x: number, z = 0, by = 1) => ({ pos: v3(x, 0, z), radius: 9, power: 10, by });
@@ -28,6 +28,11 @@ describe('the conductor', () => {
   test('more than 96: the smallest go off at once, nothing is lost', () => { const d = desk(); for (let i = 0; i < 130; i++) d.c.add({ ...drum((i % 26) * 4, Math.floor(i / 26) * 4), radius: 5 + (i % 10) }); d.run(1 / 60); expect(d.log.length).toBeGreaterThanOrEqual(34); expect(Math.max(...d.log.slice(0, 34).map((e) => e.s.radius))).toBeLessThan(9); d.run(60); expect(d.log.length).toBe(130); expect(d.c.waiting).toBe(0); });
   test('nobody waits for ever, however much goes off near the last one', () => { const d = desk({ more: (s, c) => { if (s.pos.x < 40) c.add(drum(5 + ((s.pos.x * 3) % 20))); } }); d.c.add(drum(5)); d.c.add(drum(100)); d.run(8); expect(d.log.some((e) => e.s.pos.x === 100)).toBe(true); });
   test('right in front of the car it burns for 0.7 s first', () => { const d = desk({ ahead: (p) => p.x < 12 }); d.c.add(drum(8)); d.c.add(drum(30)); d.run(3); expect(d.log[0].s.pos.x).toBe(30); expect(d.log[1].t).toBeGreaterThanOrEqual(CHAIN.warn - 1 / 60); });
+  test('what is in the picture goes before what is behind the back, and what has just been rammed before everything', () => {
+    const d = desk({ sees: (p) => p.x > 0 }); d.c.add(drum(-9)); d.c.add(drum(40)); d.c.add(drum(55)); d.run(0.02); d.c.add({ ...drum(12), first: true, warn: 0 }); d.run(4); expect(d.log.map((e) => e.s.pos.x)).toEqual([40, 12, 55, -9]);
+    const e = desk({ ahead: () => true }); e.c.add({ ...drum(8), warn: 0 }); e.c.add({ ...drum(20), warn: 0.35 }); e.c.add(drum(30)); e.run(0.03); expect(e.log.length, 'the one that was rammed needs no warning').toBe(1); e.run(2); expect(e.log.length).toBe(3);
+  });
+  test('behind the back things within 12 m go up as one; in the picture each has its turn; nobody is lost', () => { for (const [seen, n] of [[true, 4], [false, 2]] as const) { const d = desk({ sees: () => seen }); let did = 0; for (let i = 0; i < 4; i++) d.c.add({ ...drum(20 + i * 5), then: () => did++ }); d.run(3); expect(d.log.length).toBe(n); expect(did).toBe(4); } });
   test('Crash Mode has a fire of its own: nobody waits, nothing is joined', () => { const d = desk({ beat: 0 }); for (let i = 0; i < 6; i++) d.c.add(drum(i)); d.run(1 / 60); expect(d.log.length).toBe(6); });
   test('the same seed gives the same chain', () => { const go = () => { const d = desk(), r = new Rng(3); for (let i = 0; i < 25; i++) d.c.add({ ...drum(r.range(0, 90), r.range(-9, 9)), wait: r.range(0, 1) }); d.run(12); return d.log.map((e) => `${e.t.toFixed(3)} ${e.s.pos.x.toFixed(3)}`); }; expect(go()).toEqual(go()); });
 });

@@ -48,7 +48,7 @@ export const offTheRails: CrashSite = {
   line: [{ x: -318, z: -567 }, { x: -278, z: -571 }, { x: -240, z: -581.5 }, { x: -204, z: -595.5 }, { x: -168, z: -609.5 }, { x: -146, z: -617 }],
   focus: { x: -124, z: -625 }, radius: 36,
   targets: [
-    { label: 'STUCK LORRY', note: 'Height limit: optimistic', at: { x: -136, z: -620, y: 23.5 }, kind: 'pods' },
+    { label: 'STUCK LORRY', note: 'Height limit: optimistic', at: { x: -136, z: -620, y: 23.5 }, kind: 'heavy' },
     { label: 'TANKER', note: 'Goes boom. Do share', at: { x: -84, z: -622, y: 23.6 }, kind: 'heavy' },
     { label: 'BRIDGE LEG', note: 'Load-bearing. Was', at: { x: -120, z: -610, y: 30 }, kind: 'setpiece', ref: 'trestle' },
     { label: 'ORE TRAIN', note: '160 tonnes, waiting', at: { x: -120, z: -626, y: 53 }, kind: 'setpiece', ref: 'trestle' },
@@ -62,7 +62,7 @@ export const offTheRails: CrashSite = {
   shots: [
     { from: { x: -196, y: 40, z: -582 }, to: { x: -172, y: 36, z: -594 }, look: { x: -120, y: 40, z: -626 }, lookTo: { x: -122, y: 30, z: -624 }, seconds: 1.8 },
     { from: { x: -158, y: 22.6, z: -626 }, to: { x: -148, y: 24.2, z: -630 }, look: { x: -130, y: 21, z: -620 }, lookTo: { x: -116, y: 24, z: -616 }, seconds: 1.5 },
-    { from: { x: -96, y: 23, z: -622 }, to: { x: -98, y: 28, z: -626 }, look: { x: -120, y: 30, z: -616 }, lookTo: { x: -120, y: 50, z: -626 }, seconds: 1.5 },
+    { from: { x: -96, y: 23, z: -622 }, to: { x: -98, y: 28, z: -626 }, look: { x: -120, y: 29, z: -616 }, lookTo: { x: -120, y: 41, z: -622 }, seconds: 1.5 },
     { from: { x: -262, y: 27, z: -570 }, to: { x: -308, y: 20.5, z: -563 }, look: { x: -180, y: 21, z: -602 }, lookTo: { x: -250, y: 18, z: -576 }, seconds: 1.2 },
   ],
   parked: [

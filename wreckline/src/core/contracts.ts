@@ -85,7 +85,7 @@ export interface SaveData {
   tutorial: number;                      // bit flags of lessons already shown
   /** Lifetime counters behind the unlock tasks (src/tasks/economy.ts): traffic, duels, tasks, wins, repo. */ tally: Record<string, number>;
   /** Per vehicle: how far its three goals are (src/tasks/goals.ts). */ goals: Record<string, number[]>;
-  /** v0.3. Level under the rules of v0.2: what was open then stays open. */ was?: number; /** Races, arenas and paints ('paint-x') that came before their level (economy.ts). */ early?: string[]; /** 1 = the card about the new rules is still to be shown. */ rules?: number;
+  /** v0.3. Level under the rules of v0.2: what was open then stays open. */ was?: number; /** Races, arenas and paints ('paint-x') that came before their level (economy.ts). */ early?: string[]; /** 1 = the card about the new rules is still to be shown. */ rules?: number; /** v0.4. 1 = the card "You drive now" is still to be shown: this save comes from the time when the car drove itself. */ drives?: number;
   /** Words that have been explained once (src/ui/words.ts). */ words?: string[];
   /** The club list (src/tasks/club.ts): three open orders, the stamps, how far each is, the plate on show. */ club?: { open: string[]; done: string[]; have: Record<string, number>; plate?: string };
 }
@@ -369,7 +369,7 @@ export interface CrashView {
   phase: 'cruise' | 'arrive' | 'guide' | 'launch' | 'crash' | 'bill' | 'done'; site?: { id: string; name: string; blurb: string };
   /** All sites for the map and the suggestion arrow. */ sites: { id: string; name: string; pos: V3; medal: 0 | 1 | 2 | 3; open: boolean }[]; suggest?: string;
   /** Fly-through labels to pin on the world right now. */ labels: { text: string; note?: string; pos: V3; kind: string }[]; caption: string;
-  plan: { text: string; done: boolean; bonus: number; now: boolean; /** Dollars for a target that went up without the player: no tick. Only once their part is over. */ lucky?: number; /** The fire burns round its target: it goes with the last blast. */ hot?: boolean; /** Open, but nobody can do it any more: a ramp that was missed. */ gone?: boolean }[];
+  plan: { text: string; done: boolean; bonus: number; now: boolean; /** Dollars for a target that went up without the player: no tick. Only once their part is over. */ lucky?: number; /** The fire burns round its target: it goes with the last blast. */ hot?: boolean; /** Open, but nobody can do it any more: a ramp that was missed. */ gone?: boolean; /** ... because there is no time left to get there. */ far?: boolean }[];
   bill: number; /** Cars in the pile-up so far, and the most there ever were at this site before this run. */ cars?: number; most?: number; medals: [number, number, number]; medal: 0 | 1 | 2 | 3; best: number; /** The medal won here before, as on the map and in the list. */ won?: 0 | 1 | 2 | 3;
   detonator: { have: number; need: number; ready: boolean; blasts: number }; mult: number; quiet: number;
   /** What a loaded BOOM is for right now, undefined = not loaded. keep: for a step that comes after this one; steer: get to the target of the step first; now: it does the step from here; free: anywhere. Whoever talks about the button follows this. */ boom?: 'keep' | 'steer' | 'now' | 'free';

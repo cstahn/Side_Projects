@@ -30,6 +30,10 @@ class Light implements LightHandle { pos: V3 = { x: 0, y: -999, z: 0 }; dir?: V3
 export const flare = (k: number, spent: number, d: number): number => Math.min(k, Math.max(0, 5 + .7 * d - spent));
 /** Light of a street lamp on the ground, q = (distance / reach) squared: a pool with the dark between it and the next one, not an even carpet. */
 export const pool = (q: number): number => { const n = 1 - q; return q >= 1 ? 0 : n * n * n * 1.12 / (1 + q * 2.2); };
+/** The light a lamp throws, taken apart: as much plain light as it is bright, all the way, and its colour on top of that. A shop sign or a neon tube (anything that is not white, amber or gold) keeps TINT of its colour, over half of the reach:
+ *  the street stays as light as it was, but no longer turns pink or turquoise from wall to wall. The full colour is in the sign and in its mirror picture in the wet road. Returns colour r, g, b, plain light, and what to multiply q by for the colour. */
+export const TINT = { sign: .45, warm: .8, /** for signs: half the reach = 4 times the squared distance */ near: 4 };
+export const tint = (c: { r: number; g: number; b: number }): [number, number, number, number, number] => { const n = c.r * .3 + c.g * .55 + c.b * .15, warm = c.r >= c.g && c.g >= c.b * .92 && c.g > c.r * .2, k = warm ? TINT.warm : TINT.sign; return [(c.r - n * 1.04) * k, (c.g - n) * k, (c.b - n * .94) * k, n, warm ? 1 : TINT.near]; };
 /** What the pictures one draws into may cost. cap = dots per point at most, dots = dots in all at most (an iPad has three times the points of an iPhone, and not more room for a page), samples = how many looks at every dot's edge, near / wide = dots along one side of the two shadow maps, mirror = size of the picture in the wet road, sides = dots along one side of the surroundings.
  *  A phone shows a dot of a sixth of a millimetre: two looks and the smoothing in post.ts are as good as four there, and four are 60 MB of 80 (counted for 852 x 393 at 2 dots per point). light: see core/tier.ts. */
 export function chip(q: Quality, phone: boolean, light: 0 | 1 | 2): { cap: number; dots: number; samples: 0 | 2 | 4; near: number; wide: number; mirror: number; sides: number } {
@@ -129,8 +133,8 @@ export class Gfx implements IGfx {
   private reach(l: LampDef): [number, number, number, number] { const { minX, minZ, tx, tz } = this.lampB, r = l.radius; return [Math.max(0, Math.floor((l.x - r - minX) / tx)), Math.min(this.lampW - 1, Math.ceil((l.x + r - minX) / tx)), Math.max(0, Math.floor((l.z - r - minZ) / tz)), Math.min(this.lampH - 1, Math.ceil((l.z + r - minZ) / tz))]; }
   /** Adds the light of a lamp to F, a piece of the map that starts at column x, row z and is w by h dots. */
   private splat(F: Float32Array, l: LampDef, x: number, z: number, w: number, h: number): void {
-    const { minX, minZ, tx, tz } = this.lampB, r = l.radius, [a, b, d, e] = this.reach(l), i0 = Math.max(a, x), i1 = Math.min(b, x + w - 1), j0 = Math.max(d, z), j1 = Math.min(e, z + h - 1), c = this.cc.set(l.color), k = l.intensity * (l.mode === 'blink' ? .5 : 1);
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const dx = minX + (i + .5) * tx - l.x, dz = minZ + (j + .5) * tz - l.z, q = (dx * dx + dz * dz) / (r * r); if (q >= 1) continue; const a = pool(q) * k, o = ((j - z) * w + i - x) * 4; F[o] += c.r * a; F[o + 1] += c.g * a; F[o + 2] += c.b * a; }
+    const { minX, minZ, tx, tz } = this.lampB, r = l.radius, [a, b, d, e] = this.reach(l), i0 = Math.max(a, x), i1 = Math.min(b, x + w - 1), j0 = Math.max(d, z), j1 = Math.min(e, z + h - 1), c = this.cc.set(l.color), k = l.intensity * (l.mode === 'blink' ? .5 : 1), [cr, cg, cb, n, near] = tint(c);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const dx = minX + (i + .5) * tx - l.x, dz = minZ + (j + .5) * tz - l.z, q = (dx * dx + dz * dz) / (r * r); if (q >= 1) continue; const a = pool(q) * k, b = near === 1 ? a : pool(q * near) * k, o = ((j - z) * w + i - x) * 4; F[o] += n * 1.04 * a + cr * b; F[o + 1] += n * a + cg * b; F[o + 2] += n * .94 * a + cb * b; }
   }
   /** Lamps that belong to a smashed prop go dark. */
   lampsOff(prop: number): void { this.switchLamps(prop, true); }

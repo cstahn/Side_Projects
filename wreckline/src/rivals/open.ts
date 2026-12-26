@@ -156,7 +156,7 @@ export class Way {
       const planned = !e.finished && e.count === this.count + 1 && (!this.race.scramble || !!e.taken[this.order[0]]); this.count = e.count; if (e.finished) { this.order.length = 0; this.marks.length = 0; return false; }
       if (planned) this.order.shift(); else this.sort(v); if (this.race.scramble && this.order.length) e.next = this.order[0]; if (planned && !a.off && this.marks.length > 1) { this.marks.shift(); this.grow(); return true; } return this.plan(v, planned ? 'next' : 'other');
     }
-    if (this.plain && rounding(v)) { this.backT = a.offT = 0; return false; } /* the sign does not change its mind in the middle of a corner */ const last = this.plain && this.order.length <= 1 && !!this.marks[0] && this.marks[0].s - a.s < 150 && !a.off; /* nor right before the finish: there the direct way stays, also over wreckage */
+    if (this.plain && rounding(v, this.out)) { this.backT = a.offT = 0; return false; } /* the sign does not change its mind in the middle of a corner */ const last = this.plain && this.order.length <= 1 && !!this.marks[0] && this.marks[0].s - a.s < 150 && !a.off; /* nor right before the finish: there the direct way stays, also over wreckage */
     if (this.ver !== N.version && !last) return this.plan(v, 'map'); if (this.cool > 0 || e.finished || v.wrecked) return false; const m = this.marks[0];
     if (this.wild) { this.backT = a.offT = 0; this.strayed = true; return false; } if (this.strayed) { this.strayed = false; const S = this.strip, q = RULE.scan(S, v.pos.x, v.pos.z, Math.max(0, a.s - 60), Math.min(S.len, m ? m.s + 20 : S.len, a.s + 380)); a.s = a.d = q.s; a.side = q.side; } // back on the way, somewhere further along
     if (this.plain) { const S = this.strip, turned = v.speed > 7 && Math.abs(wrapPi(S.heading(a.s) - points(v))) > 1.9; this.backT = turned ? this.backT + dt : 0; if (!turned && v.speed > 7) this.flip = false; if (this.backT > 0.3 && !this.flip) return this.plan(v, 'turned'); } // the sign must not talk about a way the car has left
@@ -166,10 +166,11 @@ export class Way {
     const S = this.strip!, a = this.at!; let q = RULE.project(S, v.pos.x, v.pos.z, a.s); if (q.err > 2.5) q = RULE.scan(S, v.pos.x, v.pos.z, Math.max(0, a.s - 50), Math.min(S.len, a.s + 70)); a.s = a.d = q.s; a.side = q.side; a.total = this.entry.total; a.best = this.entry.best; a.lap = this.entry.lap - 1;
     const wide = Math.abs(q.side) - S.read(S.half, q.s); a.off = wide > 2.5 || q.err > 4; if (a.off && this.plain && q.err <= 4 && (this.near > Math.abs(q.side) - 4 || this.across(v, q.side, S.heading(q.s)))) a.off = false; /* beside the way, and no other road is nearer, or only the other half of the same divided road: still on the way */ a.offT = a.off ? a.offT + dt : 0; this.lost = a.off || Math.abs(q.side) > S.read(S.half, q.s) + 1 ? this.lost + dt : Math.max(0, this.lost - dt * 3);
   }
+  /** Metres beyond the edge of the way. */ private get out(): number { const S = this.strip, a = this.at; return S && a ? Math.abs(a.side) - S.read(S.half, a.s) : 0; }
   /** On the other half of a divided road, going the same way as before. That is no reason for a U-turn at the next gap: just back over to the own half. */
   private across(v: Vehicle, side: number, h: number): boolean { return across(this.race.nav, v, side, h); }
   /** The corner is behind the car and it did not turn: another way, at once. */
-  past(v: Vehicle): boolean { return this.cool <= 0 && !rounding(v) && !v.wrecked && !this.entry.finished && this.plan(v, 'past'); }
+  past(v: Vehicle): boolean { return this.cool <= 0 && !rounding(v, this.out) && !v.wrecked && !this.entry.finished && this.plan(v, 'past'); }
   /** From scratch, from where the car is. `straight`: it was just put on the road facing the right way, so the way must not begin with turning round. */
   plan(v: Vehicle, why: string, straight = false, /** No sensible way round: the way begins the other way, and the car has to turn. */ flip = false): boolean {
     if (this.plain && this.at && MISSED.has(why)) for (const c of this.cuts) if (Math.abs(c.s0 - this.at.s) < 70) this.sour.add(c.cut); // it did not get into that alley: next time another way, when there is one

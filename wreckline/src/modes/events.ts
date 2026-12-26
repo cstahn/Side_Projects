@@ -72,9 +72,10 @@ export const EVENTS: readonly EventDef[] = [
   { id: 'race-ring', mode: 'race', name: 'The Write-Off', district: 'glasshouse', level: 28, blurb: 'All four districts. The whole ring.', traffic: 0.8, hour: 0, weather: 'cloudy', later: { at: 75, weather: 'storm' }, rivals: ALL, jobs: true },
 ];
 
-/** The big PLAY button drops a new player into the rush. The first two runs of a save (of any kind, as they count in stats.runs) are driven in the last sun of a clear, dry afternoon,
- *  so that everybody has seen the city before it gets dark. The same event with the same stars and the same record; only the light and the name on the screen are others: the rest is read through from the row above. */
-const SUNDOWN: EventDef = Object.assign(Object.create(EVENTS.find((e) => e.id === RUSH)!), { name: 'Sundown Rush', hour: 16.3, weather: 'clear' });
+/** The big PLAY button drops a new player into the rush. The first two runs of a save (of any kind, as they count in stats.runs) are driven in the last sun of a clear, dry day: the light of the title picture, gold on the
+ *  houses and a red sky, and still bright enough to see the whole street, so that everybody has seen the city before it gets dark. (17.1 is moved into the golden half hour like every sunset, light.ts: 18.4, half an hour after which the lamps take over. Title: 18.5, so nothing jumps.)
+ *  The same event with the same stars and the same record; only the light and the name on the screen are others: the rest is read through from the row above. */
+const SUNDOWN: EventDef = Object.assign(Object.create(EVENTS.find((e) => e.id === RUSH)!), { name: 'Sundown Rush', hour: 17.1, weather: 'clear' });
 export const sunny = (runs: number): boolean => runs < 2;
 /** The rush as somebody with so many runs gets to see it. Every other event stays as it is. */
 export const rushFor = (e: EventDef, runs: number): EventDef => (e.id === RUSH && sunny(runs) ? SUNDOWN : e);

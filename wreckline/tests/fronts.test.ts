@@ -18,6 +18,7 @@ import { PROPS } from '../src/world/propdefs';
 import { buildMap, World } from '../src/world/world';
 import { glasshouse } from '../src/world/districts/glasshouse';
 import { ring } from '../src/world/districts/ring';
+import { survey } from '../tools/lib/lots';
 import { createVehicles } from '../src/vehicle/vehicles';
 
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 120_000 });
@@ -36,8 +37,10 @@ const free = (L: Hung[]): Hung[] => L.filter((q) => { const x = q.x + q.nx * 9, 
 const ram = (q: Hung, speed: number, frames = 90): void => { const x = q.x + q.nx * 8, z = q.z + q.nz * 8; g.vehicles.place(v, { x, y: w.groundY(x, z) + 0.1, z }, Math.atan2(q.nx, q.nz), speed, true); v.wrecked = false; v.health = 1; for (let i = 0; i < frames; i++) { v.input.throttle = 0; v.input.steer = 0; step(); } };
 
 describe('on the houses', () => {
-  test('336 balconies, and the canvas of the shops, all with a wall behind them and over the pavement', () => {
-    const m = buildMap(), n: Record<string, number> = {}; for (const p of m.b.props) if ((HUNG as readonly string[]).includes(p.type)) n[p.type] = (n[p.type] ?? 0) + 1; console.log(n); expect(n.balcony + n.balcony_g).toBe(336); expect(n.awning + n.awning_s + n.awning_r).toBeGreaterThan(600); expect(m.b.hung).toHaveLength(0);
+  test('336 balconies downtown and some hundred pieces along the streets of the beach town, and the canvas of the shops, all with a wall behind them and over the pavement', () => {
+    const m = buildMap(), n: Record<string, number> = {}; for (const p of m.b.props) if ((HUNG as readonly string[]).includes(p.type)) n[p.type] = (n[p.type] ?? 0) + 1; console.log(n); const beach = m.b.props.filter((p) => p.type.startsWith('balcony') && p.z > 480), S = survey(m); expect(n.balcony + n.balcony_g - beach.length).toBe(336);
+    // a tester rammed the pink corner house in the beach town and nothing came down: there were none
+    expect(beach.length).toBeGreaterThan(60); expect(beach.length).toBeLessThan(125); for (const p of beach) { const nx = -Math.sin(p.heading), nz = -Math.cos(p.heading), id = `${p.x.toFixed(0)}, ${p.z.toFixed(0)}`; expect(S.solid(p.x - nx * 0.75, p.y - 0.2, p.z - nz * 0.75, 0.1), id).toBe(true); expect(S.solid(p.x + nx * 1.1, p.y - 0.2, p.z + nz * 1.1, 0.1), id).toBe(false); expect(p.y - m.b.groundY(p.x + nx * 1.5, p.z + nz * 1.5), id).toBeGreaterThan(2.6); expect(m.graph.nearestLane({ x: p.x, y: p.y - 3.5, z: p.z }, 20, undefined, true), id).toBeTruthy(); } expect(n.awning + n.awning_s + n.awning_r).toBeGreaterThan(600); expect(m.b.hung).toHaveLength(0);
     let wall = 0; for (const q of bal) { const r = g.physics.ray({ x: q.x + q.nx * 1.5, y: q.y + 0.5, z: q.z + q.nz * 1.5 }, { x: -q.nx, y: 0, z: -q.nz }, 4, Layer.WORLD); if (r && Math.abs(r.dist - 1.5 - 0.475) < 0.06) wall++; expect(q.y - q.foot).toBeGreaterThan(3.5); expect(q.y - q.foot).toBeLessThan(13); } expect(wall / bal.length).toBeGreaterThan(0.97); const up = m.b.props.filter((p) => p.type.startsWith('awning')).map((p) => p.y - m.b.groundY(p.x - Math.sin(p.heading) * 1.5, p.z - Math.cos(p.heading) * 1.5)); expect(Math.min(...up)).toBeGreaterThan(1.5); expect(Math.max(...up)).toBeLessThan(5.2); expect(up.filter((y) => y > 4).length).toBeLessThan(12); /* houses along a steep street, measured in the whole island: a district alone has other hills */
     // the packed map of a release build has them too, and knows what the walls are made of
     const d = decodeMap(encodeMap(m, 'x')).b; expect(d.props.filter((p) => (HUNG as readonly string[]).includes(p.type)).length).toBe(Object.values(n).reduce((a, c) => a + c, 0)); expect(d.looks).toEqual(m.b.looks); expect(d.colliderDefs.map((c) => (c.t === 'mesh' ? 0 : (c.look ?? 0)))).toEqual(m.b.colliderDefs.map((c) => (c.t === 'mesh' ? 0 : (c.look ?? 0))));

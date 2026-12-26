@@ -8,6 +8,7 @@
  */
 import type { Game, IWeapons, Mark, Shooter, WeaponDef, WeaponId, WeaponLook } from '../core/contracts';
 import type { ActorId, Vehicle } from '../core/types';
+import { TAKES } from '../powerups/defs';
 import { same } from '../powerups/kit';
 import { Aim, heading } from './aim';
 import { GutterBall } from './ball';
@@ -21,6 +22,7 @@ import { Rockets } from './rockets';
 /** Seconds between two shots, however fast one taps. */ const TAP = 0.14;
 /** How far the reload of one car has come. */ export interface Rack { v: Vehicle; id: ActorId; /** Its car: another one comes with a full box. */ car: string; def: WeaponDef; n: number; max: number; /** 0..1 */ fill: number; secs: number; wait: number }
 type Place = 'none' | 'race' | 'arena' | 'roam';
+const NOTHING = { air: [] };
 
 export class Weapons implements IWeapons {
   readonly id = 'weapons'; readonly kinds: readonly WeaponDef[] = WEAPONS; readonly rockets: Rockets; readonly ball: GutterBall; readonly aim: Aim; readonly foes: Foes; readonly shooters: Partial<Record<WeaponId, Shooter>> = {}; private racks = new Map<Vehicle, Rack>(); private box: Box | null = null; private ending = false; private clicked = 0; private view: WeaponLook = { id: 'rockets', name: '', color: 0, icon: '', shots: 0, max: 0, fill: 0, marked: false };
@@ -43,7 +45,7 @@ export class Weapons implements IWeapons {
   }
   look(): WeaponLook | null { const r = this.rack(this.g.vehicles?.player); if (!r) return null; const L = this.view; L.id = r.def.id; L.name = r.def.name; L.color = r.def.color; L.icon = r.def.icon; L.shots = r.n; L.max = r.max; L.fill = r.n >= r.max ? 0 : r.fill; L.marked = !!this.aim.mark; return L; }
   get target(): Mark | null { return this.aim.mark; }
-  /** FIRE held goes on shooting: only with the launcher, never with an item from the road (touch.ts, core/input.ts). */ get repeats(): boolean { const g = this.g, p = g.vehicles?.player; if (!p || g.powerups?.held(p) || g.powerups?.active(p)) return false; return (this.rack(p)?.def.again ?? 0) > 0; }
+  /** FIRE held goes on shooting: only when the next press is the launcher's, never with an item that is loaded or that waits for the press itself (touch.ts, core/input.ts; the same order as ui/hud/fire.ts). */ get repeats(): boolean { const g = this.g, p = g.vehicles?.player; const a = p && g.powerups?.active(p); if (!p || g.powerups?.held(p) || (a && (TAKES[a.info.id] || a.left > a.info.seconds - 0.6 /* this press was for the item */))) return false; return (this.rack(p)?.def.again ?? 0) > 0; }
   /** Words for the driver: a rocket is on its way (powerups.ts shows them). */ get warning(): string { return this.foes.warning; }
 
   // ---------------------------------------------------------------- shooting
@@ -62,8 +64,19 @@ export class Weapons implements IWeapons {
     const at = this.place(); this.foes.step(dt, at === 'race' || at === 'arena');
   }
   postPhysics(dt: number): void { for (const id in this.shooters) this.shooters[id as WeaponId]!.step(dt); }
-  update(dt: number, _real: number, alpha: number): void { if (this.ending) { this.ending = false; this.clear(); } for (const id in this.shooters) this.shooters[id as WeaponId]!.draw(dt, alpha); this.box?.draw(alpha, this.racks, this.rockets, this.place() !== 'none'); }
-  private clear(): void { for (const id in this.shooters) this.shooters[id as WeaponId]!.reset(); this.racks.clear(); this.aim.clear(); this.foes.reset(); this.clicked = -1; /* the clock begins again */ }
+  update(dt: number, _real: number, alpha: number): void { if (this.ending) { this.ending = false; this.clear(); } for (const id in this.shooters) this.shooters[id as WeaponId]!.draw(dt, alpha); if (!this.stage(alpha)) this.box?.draw(alpha, this.racks, this.rockets, this.place() !== 'none'); }
+  /** On show in the garage and beside the results: the car carries what was chosen, full, whatever the rules of the last run were. False = nothing is on show. */
+  private stage(alpha: number): boolean {
+    const g = this.g, s = g.ui?.screen, p = g.vehicles?.player, on = !!this.box && !!p && (s === 'garage' || (!g.playing && (s === 'results' || (s === 'photo' && (g as unknown as { replay?: { kind?: string } }).replay?.kind === 'still')))); if (!on) { if (this.shown) { this.shown = false; this.ball.onRoof(null); this.box?.indoors(false); (g.camera as { carry?: number }).carry = 0; } return false; }
+    const d = weaponDef(this.gear); if (!this.shown) { this.shown = true; this.box!.indoors(true); } (g.camera as { carry?: number }).carry = d.id === 'ball' ? 1.02 : 0.62; /* the lens leaves room for it */ this.cast.clear(); if (d.id === 'rockets') this.cast.set(p, { v: p, id: p.id, car: p.def.id, def: d, n: d.shots, max: d.shots, fill: 0, secs: 1, wait: 0 }); this.ball.onRoof(d.id === 'ball' ? p : null); this.box!.draw(alpha, this.cast, NOTHING, true); return true;
+  }
+  private shown = false;
+  /** The replay: the launchers on the cars of the film (they stand in for the real ones), as full as they were at the end. null = the film is over, the next picture draws the real ones. What flew is not on the tape, its tail of sparks is. */
+  film(cast: readonly Vehicle[] | null): void {
+    if (!this.box) return; const m = this.g.modes?.view, F = this.cast; F.clear(); if (cast && m?.mode !== 'pileup' && m?.race?.type !== 'duel') for (const v of cast) { const real = (v as unknown as { a?: { v: Vehicle } }).a?.v, r = real && (this.racks.get(real) ?? this.past.get(real)); if (r && r.id === v.id) F.set(v, r); } this.box.draw(1, F, NOTHING, F.size > 0);
+  }
+  private cast = new Map<Vehicle, Rack>(); /** Who had one when the run ended. */ private past = new Map<Vehicle, Rack>();
+  private clear(): void { if (this.racks.size) this.past = new Map(this.racks); for (const id in this.shooters) this.shooters[id as WeaponId]!.reset(); this.racks.clear(); this.aim.clear(); this.foes.reset(); this.clicked = -1; /* the clock begins again */ }
   reset(): void { this.ending = false; this.clear(); }
 }
 export const createWeapons = (g: Game): Weapons => new Weapons(g);

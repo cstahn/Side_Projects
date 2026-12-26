@@ -1,5 +1,5 @@
 /**
- * The big thing ahead that could come down if there were enough diamonds: the same rule as the pink button (world/setpieces.ts choose()), only the price is not paid yet.
+ * The big thing ahead that could come down if there were enough charges (the pink ones in the dash): the same rule as the pink button (world/setpieces.ts choose()), only the price is not paid yet.
  * Then the button is there all the same, grey, and says what is missing. Never a sign without a button and without a reason.
  */
 import { Layer, type Game } from '../../core/contracts';

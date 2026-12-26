@@ -22,6 +22,8 @@ export const POWER: Record<PowerId, PowerDef> = {
   spincycle: d('spincycle', 'SPIN CYCLE',  0xd3bd97, 13,  2, 0.9, 'Turn sharply, it corners badly',   'TURN SHARPLY!',             'Delicates only'),
   finale:    d('finale',    'GRAND FINALE', 0xffc24a, 3.3, 2, 0.5, 'Drive out of the ring',         'OUT OF THE RING!',          'Please stand well back'),
 };
+/** Items that take the next press of FIRE themselves while they run (Effect.again), and what the button says then. With every other one running the press is a rocket. */
+export const TAKES: Readonly<Record<string, string | undefined>> = { ballpain: 'Let go', lovetrap: 'Spit' };
 /** What it does, for the one who has just been given it. */
 export const DOES: Record<PowerId, string> = {
   slammer: 'A slam on the road: everybody near you flies', snowplow: 'A blade on your nose: drive into them', pinball: 'Whatever you touch leaves at silly speed', hotpotato: 'A bomb for the roof of the car ahead', lovetrap: 'A magnet: pulls them in, then spits them out',

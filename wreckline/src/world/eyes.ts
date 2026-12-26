@@ -9,6 +9,7 @@ import { within, rest, piece, spot, type Range } from './districts/ring-kit';
 import { SPILL, SPILL_W } from './districts/hill-road';
 import { WILDS } from './districts/wilds-road';
 import { offsetLine, type LaneGraph, type RoadPt } from './lanes';
+import { inYard } from './lots';
 import { curbside, lengthOf } from './roads';
 
 const RED = 5, AMBER = 10, WHITE = 0;
@@ -25,7 +26,7 @@ function openings(pts: readonly RoadPt[], hw: number, side: 1 | -1): Range[] {
   for (const e of ends) { let best = 1e9, at = 0; for (let s = 0; s <= L; s += 1.5) { const c = spot(pts, s, side * hw), d = Math.hypot(c.x - e.p.x, c.z - e.p.z); if (d < best) { best = d; at = s; } } const o = spot(pts, at, -side * hw); if (best < (e.r > 10 ? 24 : 12) && best < Math.hypot(o.x - e.p.x, o.z - e.p.z)) out.push([at - e.r, at + e.r]); } return out;
 }
 export function countryEyes(g: LaneGraph, groundY: (x: number, z: number) => number): number[] {
-  const out: number[] = [], put = (x: number, y: number, z: number, c: number): void => { out.push(x, y, z, c); };
+  const out: number[] = [], put = (x: number, y: number, z: number, c: number): void => { if (!inYard(x, z)) out.push(x, y, z, c); }; /* no eye where the yard of a house has raised the ground after the post was built (lots.ts) */
   for (const s of g.segments) {
     if (s.road.startsWith('rk_')) for (const side of [1, -1] as const) curbside(s, side, 14, 0.7, (x, z) => put(x, groundY(x, z) + 0.69, z, side > 0 ? AMBER : WHITE), 5, 3);
     if (s.road.startsWith('hill-')) for (const side of [1, -1] as const) {

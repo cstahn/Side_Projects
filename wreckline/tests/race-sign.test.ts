@@ -5,6 +5,7 @@ import { noCorner, rounding } from '../src/vehicle/corner';
 import { headingOf, wrapPi } from '../src/core/math';
 import { navOf } from '../src/rivals/nav';
 import { inSight } from '../src/modes/streets';
+import { Lead } from '../src/modes/lead';
 import { stake } from '../src/modes/duel';
 import { rig, type Rig } from './modes-kit';
 
@@ -39,4 +40,18 @@ test('by hand the sign does not change its mind in the middle of a corner, in a 
     for (const q of spots) { st = 0; r.g.vehicles.place(P(r), { x: q.x, y: q.y + 0.2, z: q.z }, q.h, 22, true); r.frame(30); const T = v.turn; if (!T || T.dist > 60) continue; r.until(() => (v.turn?.dist ?? 0) < 3, 4); const was = R.way.plans, dir = () => headingOf(P(r).vel.x, P(r).vel.z), h0 = dir(); st = Math.sign(T.angle); let over = 0, back = -1, new_ = -1; r.until(() => { over += 1 / 60; if (back < 0 && Math.abs(wrapPi(dir() - h0)) > 1.35) { back = over; st = 0; } if (new_ < 0 && R.way.plans !== was) new_ = over; return (new_ > 0 && back > 0) || over > 4; }, 5); if (back < 0 || P(r).wallT > 0 || R.wild) continue; /* no street to that side */ n++; expect(new_, `${id}: a new way`).toBeGreaterThan(0); expect(new_ - back, id).toBeLessThan(0.5); }
     r.drive(null); r.menu(); r.frame(3);
   } console.log(`turned off on purpose ${n} times`); expect(n).toBeGreaterThan(2);
+}, SLOW);
+test('a thumb that stays over does not hold the sign for ever: a few metres round the corner it keeps its word, a street further on it has a new way, in a race and in free roam', async () => {
+  const r = await rig(5), v = r.modes.view, rows: string[] = []; for (const id of ['race-glass', 'race-lumen', 'race-candy', 'race-rust']) {
+    r.start('race', id); Object.assign(r.g.settings.v, { autoDrive: false, steerHelp: true }); r.until(() => v.phase === 'play', 14); const R = r.modes.raceRules as any, W = R.way, S = W.strip, nav = R.nav, me = P(r), to = { ...S.place(S.len - 5, 0, { x: 0, y: 0, z: 0 }) }, L = new Lead();
+    /** The car as it would be out there, in the middle of a turn that goes on and on. */ const ghost = (pos: object, h: number) => Object.assign(Object.create(me), { pos, fwd: { x: -Math.sin(h), y: 0, z: -Math.cos(h) }, vel: { x: -Math.sin(h) * 20, y: 0, z: -Math.cos(h) * 20 }, speed: 20, yawRate: 0.9, input: { ...me.input, steer: 0.6 }, hand: 1, wrecked: false, grounded: 4 }) as Car;
+    L.step(r.g, nav, me, to, 1 / 60); const T = (L as any).S;
+    for (const [name, X] of [['race', S], ['roam', T]] as const) for (let s = 60; s < X.len - 60; s += 4) for (const side of [-1, 1]) { // a street that crosses the way
+      const half = X.read(X.half, s), p = X.place(s, side * (half + 24), { x: 0, y: 0, z: 0 }), h = X.heading(s) - (side * Math.PI) / 2, q = nav.snap(p, h, 4); if (!q || Math.cos(nav.headingAt(nav.edges[q.edge], q.s) - h) < 0.85 || Math.abs(wrapPi(X.heading(s + 30) - X.heading(s - 30))) > 0.2) continue;
+      const ask = (far: number): number => { const c = ghost(X.place(s, side * (half + far), { x: 0, y: 0, z: 0 }), h); if (name === 'race') { W.strip = S; W.at.strip = S; W.at.s = s; W.at.offT = 0; W.cool = 0; W.ver = nav.version; W.wild = false; const was = W.plans; for (let k = 1; k <= 60; k++) { W.update(c, 1 / 60); if (W.plans !== was) return k / 60; } } else { const K = L as any; K.S = T; K.s = s; K.offT = K.planT = 0; K.net.clear(); for (let k = 1; k <= 60; k++) { L.step(r.g, nav, c, to, 1 / 60); if (K.S !== T) return k / 60; } } return Infinity; };
+      const near = ask(4), far = ask(24); rows.push(`${name} ${id} at ${s}: ${near} ${far.toFixed(2)}`); expect(near, rows.join(' | ')).toBe(Infinity); expect(far, rows.join(' | ')).toBeLessThan(0.5); s += 60;
+    }
+    r.menu(); r.frame(3);
+  }
+  console.log(rows.join('\n')); expect(rows.filter((q) => q.startsWith('race')).length).toBeGreaterThan(1); expect(rows.filter((q) => q.startsWith('roam')).length).toBeGreaterThan(1);
 }, SLOW);

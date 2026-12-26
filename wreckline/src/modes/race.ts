@@ -286,7 +286,7 @@ export class Race implements Rules {
   /** A new leg begins at its checkpoint, the race on the grid. */ private peakAt(p: V3): void { const K = this.peak; K.pos.x = p.x; K.pos.y = p.y; K.pos.z = p.z; K.key = -1; }
   private high(): void {
     const E = this.me.e, K = this.peak, v = this.me.v, c = this.open!.cps[E.next], key = E.count * 100 + E.next; if (!c || E.finished) return; if (K.key !== key) { K.key = key; K.left = this.nav!.distance(c.field, c.goal, K.pos); K.top = -1e9; } if (E.mn === E.next && E.total > K.top) K.top = E.total;
-    if (E.mn === E.next && E.firm > 1 && !v.wrecked && v.grounded > 1 && E.dist < K.left) { K.left = E.dist; Object.assign(K.pos, v.pos); }
+    if (E.mn === E.next && E.firm > 1 && !v.wrecked && v.grounded > 1 && E.dist < K.left && !(E.leap && E.leap < 9) && Math.hypot(v.pos.x - E.mx, v.pos.z - E.mz) < 20 /* the metres are looked up every eighth step, and a jump is not believed at once: a car that has just been put somewhere else still has those of the old place, and then no road here fits them */) { K.left = E.dist; Object.assign(K.pos, v.pos); }
   }
   /** So many metres back on the way to that place: the streets the car came along if they are known, else as straight as it goes. Round a corner too. */
   private before(q: Near, m: number, known: ReadonlySet<number>): Near {

@@ -18,7 +18,10 @@ export const LOT = { keep: 1.3, clear: .7, yard: .4, even: .09, soft: [.1, .2], 
 /** The footprint of a house and `more` metres round it. */
 export const plot = (s: HouseSpot, more = 0): P2[] => { const [hx, hz] = footOf(s.kind); return rectAt(s.x, s.z, (hx + more) * 2, (hz + more) * 2, s.h); };
 /** Metres from this point to the walls, 0 = inside. */
-const gap = (s: HouseSpot, x: number, z: number): number => { const [hx, hz] = footOf(s.kind), dx = x - s.x, dz = z - s.z, c = Math.cos(s.h), i = Math.sin(s.h); return Math.hypot(Math.max(0, Math.abs(c * dx - i * dz) - hx), Math.max(0, Math.abs(i * dx + c * dz) - hz)); };
+export const gap = (s: HouseSpot, x: number, z: number): number => { const [hx, hz] = footOf(s.kind), dx = x - s.x, dz = z - s.z, c = Math.cos(s.h), i = Math.sin(s.h); return Math.hypot(Math.max(0, Math.abs(c * dx - i * dz) - hx), Math.max(0, Math.abs(i * dx + c * dz) - hz)); };
+
+/** Does the yard of a house reach this point? The ground there is made after everything else, so what counted on the old ground (the reflectors of eyes.ts) is wrong. */
+export const inYard = (x: number, z: number, list: readonly HouseSpot[] = HOUSES): boolean => list.some((s) => s.kind !== 'scaffold' && Math.abs(s.x - x) < 16 && Math.abs(s.z - z) < 16 && gap(s, x, z) < LOT.yard + LOT.reach + .3);
 
 export function keepLots(b: WorldBuilder, list: readonly HouseSpot[] = HOUSES): void { for (const s of list) b.clearZone(plot(s, s.kind === 'scaffold' ? .3 : LOT.keep)); }
 

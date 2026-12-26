@@ -17,6 +17,7 @@ import { awning, frontDoor, PLAIN, reveal, shopFront, SHOP_TOP, Trades, type Tra
 import { darken, lighten } from './kit';
 import { textW, word } from './glasshouse-shops';
 import { Look, Shops } from './looks';
+import { BALCONY } from '../propdefs-fronts';
 import { Board, boat, fish, leaves, lemon, rays, stripes, type Art } from './murals';
 import { townY } from './candy-plan';
 
@@ -164,11 +165,13 @@ function face(b: WorldBuilder, s: Side, S: Style, trades: Trades, before: number
   function tall(x: number, y0: number, id: number, seed: number, first: boolean, hb: number, xb: number): void {
     const hw = 0.62, hh = Math.min(2.02, top - y0 - 0.25), l = x + hw, q = x - hw, y1 = y0 + hh; holes.push({ l, q, y0, y1 }); panes.push(() => b.sign(l + 0.02, 0.17, q - 0.02, 0.17, y0, y1, glassOf(0x5d6462, seed, awake(seed, id, x + 3), 8), french(id)));
     later.push(() => {
-      b.until(60, () => reveal(b, l, q, y0, y1, 0.17, S.pale, false)); if (S.k % 2) shutters(l, q, y0, y1); if (!first) return; const d = 0.92, z = -d, y = y0 - 0.02, a = xb + hb, c = xb - hb;
+      b.until(60, () => reveal(b, l, q, y0, y1, 0.17, S.pale, false)); if (S.k % 2) shutters(l, q, y0, y1); if (!first) return; const d = 0.92, z = -d, y = y0 - 0.02, a = xb + hb, c = xb - hb, m = Math.max(1, Math.round(hb / 0.8));
+      // along the streets the ones on the first floor are props that come off (propdefs-fronts.ts), as downtown: a wide one is two or three side by side, and only every third of those, so that it stays at some 100 pieces. No plants on those, they would stay in the air
+      if (s.role === 'street' && y0 < 4 && (hb < 1.1 || S.k % 3 === 0)) { const n = Math.max(1, Math.round((hb * 2) / 2.5)), k = n > 1 ? (hb * 2) / n / (BALCONY.e * 2) : 0.9; for (let i = 0; i < n; i++) b.hang('balcony', a - (hb * 2 * (i + 0.5)) / n, y - BALCONY.slab * k, (-BALCONY.d * k) / 2, { scale: k }); for (let i = 0; i < m; i++) if (r.next() < 0.8) { r.next(); r.next(); } return; } /* the dice of the house go on as before */
       b.until(60, () => { b.wall(a, z, c, z, y - 0.15, y, S.pale); b.quad(V(c, y - 0.15, z), V(a, y - 0.15, z), V(a, y - 0.15, 0), V(c, y - 0.15, 0), S.pale, 0, 0, hb, 0.3, 0.45, 0.35); b.wall(a, 0, a, z, y - 0.15, y, S.pale, 0, 0.8); b.wall(c, z, c, 0, y - 0.15, y, S.pale, 0, 0.8); b.quad(V(c, y, 0), V(a, y, 0), V(a, y, z), V(c, y, z), S.base, 0, 0, hb, 0.4);
         b.sign(a, z + 0.03, c, z + 0.03, y + 0.02, y + 0.98, IRON, [0, RAIL[0], hb / 4, RAIL[1]]); for (const [u, m, e] of [[a, 0, z], [c, z, 0]] as const) { b.sign(u, m, u, e, y + 0.02, y + 0.98, IRON, [0, RAIL[0], 0.12, RAIL[1]]); b.sign(u, e, u, m, y + 0.02, y + 0.98, IRON, [0, RAIL[0], 0.12, RAIL[1]]); } });
       b.det(() => { b.beam(a, y + 1, z, c, y + 1, z, 0.05, RAILBAR); for (const u of [a - 0.18, c + 0.18]) { b.quad(V(u + 0.07, y - 0.5, -0.02), V(u - 0.07, y - 0.5, -0.02), V(u - 0.07, y - 0.15, z * 0.7), V(u + 0.07, y - 0.15, z * 0.7), S.pale, 0, 0, 0.1, 0.2, 0.6, 0.8); } });
-      const m = Math.max(1, Math.round(hb / 0.8)); for (let i = 0; i < m; i++) if (r.next() < 0.8) { const u = a - ((a - c) * (i + 0.5)) / m, bl = r.next() < 0.6, s = 0.42 + r.next() * 0.16; b.det(() => { b.wall(u + 0.34, z - 0.06, u - 0.34, z - 0.06, y + 0.66, y + 0.86, CLAY); b.sign(u + s, z - 0.09, u - s, z - 0.07, y + 0.4, y + 1.24, bl ? LEAF : TWIG, bl ? BLOOM : FERN); }); }
+      for (let i = 0; i < m; i++) if (r.next() < 0.8) { const u = a - ((a - c) * (i + 0.5)) / m, bl = r.next() < 0.6, s = 0.42 + r.next() * 0.16; b.det(() => { b.wall(u + 0.34, z - 0.06, u - 0.34, z - 0.06, y + 0.66, y + 0.86, CLAY); b.sign(u + s, z - 0.09, u - s, z - 0.07, y + 0.4, y + 1.24, bl ? LEAF : TWIG, bl ? BLOOM : FERN); }); }
     });
   }
 

@@ -11,6 +11,8 @@ interface Shape { geometry: THREE.BufferGeometry }
 /** Corners and props per row of the two pictures. The shader has the same numbers. */ const ROW = 512;
 /** Three bytes in one number: a float holds 24 bits exactly. */ const three = (a: number, b: number, c: number): number => a + b * 256 + c * 65536;
 const picture = (data: Float32Array, w: number, h: number): THREE.DataTexture => { const t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; };
+/** Half a box in fifths of a metre, 1 to 15 each way: the shader takes a part of a house out as a whole when it stands between the lens and the car (midnight.ts, vHide). 0 = not such a part. */
+const size = (h: { x: number; y: number; z: number }): number => { const f = (v: number): number => Math.min(15, Math.max(1, Math.round(v * 5))); return f(h.x) + f(h.y) * 16 + f(h.z) * 256; };
 /** One corner: place and normal | place in the texture, colour, material | shade, part and layer, second colour. */
 export function corners(shapes: readonly Shape[], out: Float32Array): void {
   let o = 0; for (const m of shapes) {
@@ -35,10 +37,10 @@ export class Stock {
   shape(m: Shape): boolean {
     if (this.at.has(m)) return false; const n = m.geometry.attributes.position.count; this.at.set(m, this.nv); this.shapes.push(m); this.nv += n; this.stale = true; if (n <= this.per) return false; this.per = Math.ceil(n / 64) * 64; return true;
   }
-  /** Where prop i stands. `M` = its matrix (turned about the upright axis and scaled evenly, nothing else) from place a on, `T` = its colour from place t on. */
-  stand(i: number, m: Shape, M: ArrayLike<number>, a: number, T: ArrayLike<number>, t: number): void {
+  /** Where prop i stands. `M` = its matrix (turned about the upright axis and scaled evenly, nothing else) from place a on, `T` = its colour from place t on, `box` = half its size when it is a part of a house. */
+  stand(i: number, m: Shape, M: ArrayLike<number>, a: number, T: ArrayLike<number>, t: number, box?: { x: number; y: number; z: number }): void {
     if (i * 8 + 8 > this.line.length) { const L = new Float32Array(Math.ceil((i + 1) * 1.1 / ROW) * ROW * 8); L.set(this.line); this.line = L; this.table?.dispose(); this.table = null; }
-    const L = this.line, o = i * 8, q = (c: number): number => Math.round(Math.min(1, Math.max(0, c)) * 4095); L[o] = M[a + 12]; L[o + 1] = M[a + 13]; L[o + 2] = M[a + 14]; L[o + 3] = this.at.get(m)!; L[o + 4] = M[a]; L[o + 5] = M[a + 8]; L[o + 6] = q(T[t]) * 4096 + q(T[t + 1]); L[o + 7] = T[t + 2]; if (this.table) this.table.needsUpdate = true;
+    const L = this.line, o = i * 8, q = (c: number): number => Math.round(Math.min(1, Math.max(0, c)) * 4095); L[o] = M[a + 12]; L[o + 1] = M[a + 13]; L[o + 2] = M[a + 14]; L[o + 3] = this.at.get(m)!; L[o + 4] = M[a]; L[o + 5] = M[a + 8]; L[o + 6] = q(T[t]) * 4096 + q(T[t + 1]); L[o + 7] = Math.min(1, Math.max(0, T[t + 2])) * .5 + (box ? size(box) : 0); if (this.table) this.table.needsUpdate = true;
   }
   /** Before drawing: what is new goes to the graphics chip. The corners are not kept in the page, they can be read from the pack again. */
   flush(): void {

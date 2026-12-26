@@ -24,7 +24,7 @@ const O: V3 = { x: 0, y: 0, z: 0 }, D: V3 = { x: 0, y: 0, z: 0 }, NONE: V3 = { x
 
 export class Harm implements IHarm, Host {
   readonly id = 'harm'; readonly chain = new Conductor(this); readonly cook: Cookoff; readonly things: PropBoom;
-  /** Set while a blast of our own is under way: it is counted already. */ private own = false; private houses = 0; private n = 0; private flame = 0; private turn = 0; private near: Slot[] = [];
+  /** Set while a blast of our own is under way: it is counted already. */ private own = false; private houses = 0; /** Number in its chain of the bang that goes off in this moment, 0 = none, or too far away to count. The score asks. */ nth = 0; private flame = 0; private turn = 0; private near: Slot[] = [];
   constructor(private g: Game) {
     this.cook = new Cookoff(g, this.chain); this.things = new PropBoom(g, this.chain, this.cook);
     if (g.gfx?.scene) for (const [n, is] of [['sign_tanker', isTanker], ['sign_lorry', isBottles]] as const) if (g.assets.has(n)) { const mesh = new THREE.Mesh(g.assets.mesh(n).geometry, g.gfx.material('prop', { see: true })); mesh.name = n; mesh.visible = false; mesh.matrixAutoUpdate = false; mesh.frustumCulled = true; g.gfx.scene.add(mesh); this.plates.push({ mesh, is }); }
@@ -40,6 +40,8 @@ export class Harm implements IHarm, Host {
   // ---------------------------------------------------------------- the host of the conductor
   eye(): V3 { return this.g.gfx?.camera?.position ?? this.g.vehicles.player.pos; }
   beat(): number { return this.crash ? 0 : CHAIN.beat; }
+  /** Before the lens, and inside the frame of a picture as wide as this one. */
+  sees(p: V3): boolean { const c = this.g.gfx?.camera; if (!c?.fov) return true; const e = c.matrixWorld.elements, x = p.x - c.position.x, y = p.y - c.position.y, z = p.z - c.position.z, on = -(x * e[8] + y * e[9] + z * e[10]); return on > 2 && Math.abs(x * e[0] + y * e[1] + z * e[2]) < on * Math.tan((c.fov * Math.PI) / 360) * (c.aspect || 1.8); }
   /** Between the bumper and twelve metres further on, as wide as the car will be: whoever is about to drive into it. What they are hitting this very moment is their own doing. */
   ahead(p: V3): boolean {
     const v = this.g.vehicles?.player; if (!v || v.wrecked || v.speed < 4) return false; const x = p.x - v.pos.x, z = p.z - v.pos.z, l = Math.hypot(v.vel.x, v.vel.z) || 1, on = (x * v.vel.x + z * v.vel.z) / l, side = Math.abs(x * v.vel.z - z * v.vel.x) / l; return on > v.def.half.z + 1 && on < 12 && side < 6 && Math.abs(p.y - v.pos.y) < 5;
@@ -49,11 +51,11 @@ export class Harm implements IHarm, Host {
     this.blast(b.pos, b.radius, power, b.by, b);
   }
   /** Counts the chain; from the third one on everybody hears of it. */
-  private count(p: V3, by: ActorId): number { const n = this.chain.heard(p); this.n = n; if (n >= CHAIN.say && !this.crash && this.g.playing) this.g.events.emit('chainBang', { n, pos: { x: p.x, y: p.y, z: p.z }, by }); return n; }
+  private count(p: V3, by: ActorId): number { const n = this.chain.heard(p); this.nth = n; if (n >= CHAIN.say && !this.crash && this.g.playing) this.g.events.emit('chainBang', { n, pos: { x: p.x, y: p.y, z: p.z }, by }); return n; }
 
   // ---------------------------------------------------------------- the door
   blast(pos: V3, radius: number, power: number, by: ActorId, more?: BlastMore): { cars: number; props: number; houses: number } {
-    const g = this.g, P = g.props as unknown as { smashed?: number; boom?: unknown }, was = P?.smashed ?? 0, lit = this.things.burning.size, h = this.houses, n = more?.kind === 'rocket' || more?.kind === 'finale' ? this.chain.hold(pos) : this.chain.heard(pos) /* a shot is no link of a chain: what it sets off is the first */; let cars = 0; for (const v of g.vehicles?.list ?? []) if (v !== more?.spare && Math.hypot(v.pos.x - pos.x, v.pos.y - pos.y, v.pos.z - pos.z) < radius) cars++;
+    const g = this.g, P = g.props as unknown as { smashed?: number; boom?: unknown }, was = P?.smashed ?? 0, lit = this.things.burning.size, h = this.houses, n = more?.kind === 'rocket' || more?.kind === 'finale' ? this.chain.hold(pos) : this.chain.heard(pos) /* a shot is no link of a chain: what it sets off is the first */; this.nth = n; let cars = 0; for (const v of g.vehicles?.list ?? []) if (v !== more?.spare && Math.hypot(v.pos.x - pos.x, v.pos.y - pos.y, v.pos.z - pos.z) < radius) cars++;
     const tool = this.tool, deep = this.deep; this.tool = more?.kind ?? ''; this.deep = !!more?.shot; this.own = this.things.inBlast = true; g.physics.explode(pos, radius, power, by, { ...more, size: more?.size ?? sizeOf(radius), chain: more?.chain ?? (n || undefined) }); this.own = this.things.inBlast = false; this.tool = tool; this.deep = deep;
     if (n >= CHAIN.say && !this.crash && g.playing) g.events.emit('chainBang', { n, pos: { x: pos.x, y: pos.y, z: pos.z }, by }); return { cars, props: (P?.smashed ?? 0) - was + Math.max(0, this.things.burning.size - lit), houses: this.houses - h };
   }

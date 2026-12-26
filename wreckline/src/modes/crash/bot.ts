@@ -1,16 +1,17 @@
 /**
- * Four test drivers for crash sites, through the player's own controls. Used by tests/crash-kit.ts to tune medals and by crash-dev.html.
+ * Five test drivers for crash sites, through the player's own controls. Used by tests/crash-kit.ts to tune medals and by crash-dev.html.
  *   clumsy   follows the arrows a bit late, never boosts, hardly steers the wreck, forgets the detonator for a while
  *   decent   boosts now and then, tries the plan for a while, then steers at the nearest traffic, looks away a third of the time, fires a while after the light comes on
  *   great    full boost, takes the pickups, goes for the plan and the heavies, aims ahead of moving cars, goes for whatever big still stands, waits for a good moment to fire
  *   masher   full boost straight in, swings the stick about without looking and hammers BOOM: must never be worth gold as a rule
+ *   careful  a first-time player who reads: does what the marker and the words say with left and right alone, half a second behind and twice a second, and presses BOOM a good second after it is asked for (tests/crash-chance.test.ts)
  */
 import type { Game, InputAction } from '../../core/contracts';
 import type { DriveInput, V3, Vehicle } from '../../core/types';
 import { clamp, headingOf, wrapPi } from '../../core/math';
 import type { CrashMode } from './run';
 
-export type Skill = 'clumsy' | 'decent' | 'great' | 'masher';
+export type Skill = 'clumsy' | 'decent' | 'great' | 'masher' | 'careful';
 export class CrashBot {
   on = false; skill: Skill = 'decent'; readonly out: DriveInput & { actions: InputAction[] } = { steer: 0, throttle: 1, brake: 0, drift: false, boost: false, pitch: 0, actions: [] };
   /** Only drives; leave the bill alone. */ stopAtBill = true; private t = 0; private readyT = 0; private seed = 7; private tgt: V3 | null = null; private thinkT = 0; private phase = ''; private wob = 0;
@@ -35,16 +36,23 @@ export class CrashBot {
     const h = headingOf(P.fwd.x, P.fwd.z), e = wrapPi(headingOf(to.x - P.pos.x, to.z - P.pos.z) - h); o.steer = clamp(-e * (k === 'clumsy' ? 1.7 : 2.5) + (k === 'clumsy' ? Math.sin(this.t * 1.7 + this.wob) * 0.16 : 0), -1, 1);
     // slow down for bends that are too tight
     let lim = 99; const h0 = headingOf(ahead(1).x - P.pos.x, ahead(1).z - P.pos.z); void h0; for (let d = 6; d < 60; d += 6) { const a = ahead(d), b = ahead(d + 8), q = ahead(d + 16), turn = Math.abs(wrapPi(headingOf(q.x - b.x, q.z - b.z) - headingOf(b.x - a.x, b.z - a.z))) / 8; if (turn > 0.006) lim = Math.min(lim, Math.sqrt(19 / turn + 30 * d)); }
-    o.throttle = P.speed < lim ? 1 : 0; o.brake = P.speed > lim + 3 ? 1 : 0; const free = lim > P.speed + 6 && Math.abs(e) < 0.2; o.boost = free && (k === 'great' || k === 'masher' || (k === 'decent' && this.t > 0.8 && this.t % 2.2 < 1.3));
+    o.throttle = P.speed < lim ? 1 : 0; o.brake = P.speed > lim + 3 ? 1 : 0; const free = lim > P.speed + 6 && Math.abs(e) < 0.2; o.boost = free && (k === 'great' || k === 'masher' || ((k === 'decent' || k === 'careful') && this.t > 0.8 && this.t % 2.2 < 1.3));
   }
   private wreck(P: Vehicle, dt: number): void {
     const c = this.c(), g = this.g, o = this.out, k = this.skill, D = c.crash.detonator, s = c.site!; this.readyT = D.ready ? this.readyT + dt : 0;
     if (k === 'masher') { if ((this.thinkT -= dt) <= 0) { this.thinkT = 0.3 + this.r() * 0.9; this.wob = this.r() * 2.4 - 1.2; } o.steer = clamp(this.wob, -1, 1); if (D.ready && this.readyT > 0.15) o.actions.push('detonate'); return; }
+    if (k === 'careful') { this.reads(P); return; }
     if ((this.thinkT -= dt) <= 0) { this.thinkT = k === 'great' ? 0.12 : 0.45; this.tgt = k === 'clumsy' || (k === 'decent' && this.r() < 0.35) ? null : this.choose(P); }
     if (this.tgt) { const yaw = c.director.hand, dx = this.tgt.x - P.pos.x, dz = this.tgt.z - P.pos.z, l = Math.hypot(dx, dz) || 1, f = (dx * -Math.sin(yaw) + dz * -Math.cos(yaw)) / l, r = (dx * Math.cos(yaw) + dz * -Math.sin(yaw)) / l; o.steer = clamp(r * (k === 'great' ? 2.4 : 1.6), -1, 1); if (f < -0.35 && k === 'great') o.brake = 1; if (k === 'decent') o.steer *= 0.85; }
     if (!D.ready) return; if (k === 'clumsy') { if (this.readyT > 3.2) o.actions.push('detonate'); return; } if (k === 'decent') { if (this.readyT > 1.7) o.actions.push('detonate'); return; }
     let n = 0; for (const v of g.vehicles.list) if (v !== P && !v.wrecked && Math.hypot(v.pos.x - P.pos.x, v.pos.z - P.pos.z) < 17) n++; const next = s.plan.findIndex((_p, i) => !c.crash.plan[i].done), want = next >= 0 ? s.plan[next] : null, piece = want?.kind === 'setpiece' && want.ref ? g.setpieces.list.find((q) => q.id === want.ref && !q.fired) : next < 0 ? this.extra(P) : undefined; const foot = want?.kind === 'setpiece' && want.at ? want.at : piece?.pos, close = foot ? Math.hypot(foot.x - P.pos.x, foot.z - P.pos.z) < 35 || (!!want?.mark && Math.hypot(want.mark.x - P.pos.x, want.mark.z - P.pos.z) < 12) : false;
     if (close || n >= 3 || this.readyT > (piece ? 3.2 : 2)) o.actions.push('detonate');
+  }
+  /** Seconds of the player's own clock, a crash runs slower: when the thumb moves next and where to, when BOOM gets pressed (0 = not decided). */ private lookAt = 0; private thumb = 0; private then_ = 0; private pressAt = 0;
+  private reads(P: Vehicle): void {
+    const c = this.c(), C = c.crash, t = this.g.time.real, m = C.mark, b = C.boom; if (this.t < 0.03) { this.lookAt = t + 1.2; /* what was that? */ this.thumb = this.then_ = this.pressAt = 0; }
+    if (t >= this.lookAt) { this.lookAt = t + 0.5; this.thumb = this.then_; this.then_ = 0; if (m) { const y = c.director.hand, x = m.pos.x - P.pos.x, z = m.pos.z - P.pos.z, a = Math.atan2(x * Math.cos(y) - z * Math.sin(y), -x * Math.sin(y) - z * Math.cos(y)); this.then_ = Math.abs(a) > 0.7 ? m.side ?? Math.sign(a) : Math.abs(a) > 0.15 ? Math.sign(a) * (0.6 + this.r() * 0.4) : 0; } } this.out.steer = this.thumb;
+    if (b === 'now' || b === 'free') { if (!this.pressAt) this.pressAt = t + 0.9 + this.r() * 0.7; } else if (this.pressAt > t + 0.3) this.pressAt = 0; /* whoever has begun to press presses */ if (this.pressAt && t >= this.pressAt) { this.pressAt = 0; this.out.actions.push('detonate'); }
   }
   /** The plan is done and something big still stands near by: a good player sees that too. */
   private extra(P: Vehicle): { pos: V3 } | undefined { let best = this.c().bill.pieces ? 62 : 115, to: { pos: V3 } | undefined; /* nothing big has come down yet: worth a longer way */ for (const q of this.g.setpieces.list) { const d = Math.hypot(q.pos.x - P.pos.x, q.pos.z - P.pos.z); if (!q.fired && d < best) { best = d; to = q; } } return to; }

@@ -7,6 +7,7 @@ import type { Game } from '../core/contracts';
 import type { Vehicle } from '../core/types';
 import { pose } from '../powerups/art';
 import { roofOf } from '../powerups/shape';
+import { HALL, HALL_MIRROR } from '../render/hall';
 import { Kind } from '../render/kinds';
 import type { Rack } from './weapons';
 import { ROCKET, type Rockets } from './rockets';
@@ -45,10 +46,10 @@ export class Box {
   readonly boxes: THREE.InstancedMesh; readonly rockets: THREE.InstancedMesh; private slim = 0;
   constructor(private g: Game) {
     const art = (g.powerups as unknown as { art?: { root: THREE.Group; own?(two: boolean): THREE.Material } } | null)?.art, mat = art?.own?.(false) ?? g.gfx.material('prop'); this.boxes = new THREE.InstancedMesh(drawBox(), mat, CARS); this.rockets = new THREE.InstancedMesh(drawRocket(), mat, MOST);
-    for (const m of [this.boxes, this.rockets]) { m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.count = 0; m.name = 'weapons'; (art?.root ?? g.gfx.scene).add(m); } // in the group of the power-ups: hidden in a replay like those
+    for (const m of [this.boxes, this.rockets]) { m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.count = 0; m.name = 'weapons'; g.gfx.scene.add(m); } // not in the group of the power-ups, which a replay hides: these are on its cars as well (weapons.ts, film)
   }
-  draw(alpha: number, racks: ReadonlyMap<Vehicle, Rack>, shots: Rockets, on: boolean): void {
-    const g = this.g, load = g.gfx.load ?? 0, eye = g.gfx.camera.position; this.slim = load > 0.95 ? 2 : load > 0.8 ? Math.max(1, this.slim) : load < 0.7 ? 0 : Math.min(1, this.slim); let b = 0, r = 0;
+  draw(alpha: number, racks: ReadonlyMap<Vehicle, Rack>, shots: Pick<Rockets, 'air'>, on: boolean): void {
+    const g = this.g, load = g.gfx.load ?? 0, eye = g.gfx.camera.position; this.slim = this.shown ? 0 : load > 0.95 ? 2 : load > 0.8 ? Math.max(1, this.slim) : load < 0.7 ? 0 : Math.min(1, this.slim); let b = 0, r = 0;
     if (on) for (const [v, k] of racks) {
       if (k.def.id !== 'rockets' || b >= CARS || (this.slim > 0 && v.kind !== 'player') || this.slim > 1 || Math.hypot(v.pos.x - eye.x, v.pos.z - eye.z) > FAR || this.taken(v)) continue; const s = v.mods.scale, at = roofOf(g, v); pose(v, alpha, P, Q); O.set(0, at.y * s - 0.01, (at.z + SET) * s).applyQuaternion(Q).add(P); this.boxes.setMatrixAt(b++, M.compose(O, Q, S.setScalar(s)));
       const w = Math.min(4, k.max), gap = 0.165; for (let i = 0; i < Math.min(k.n, w) && r < MOST; i++) { O.set((((w - 1) / 2 - i) * -gap) * s, (at.y + 0.135) * s, (at.z + SET - 0.02) * s).applyQuaternion(Q).add(P); this.rockets.setMatrixAt(r++, M.compose(O, R.copy(Q).multiply(LEAN), S.setScalar(s * 1.05))); }
@@ -56,6 +57,8 @@ export class Box {
     for (const s of shots.air) { if (r >= MOST) break; const f = (s.speed * (1 - alpha)) / 60; O.set(s.p.x - s.d.x * f, s.p.y - s.d.y * f, s.p.z - s.d.z * f); DIR.set(s.d.x, s.d.y, s.d.z); R.setFromUnitVectors(AHEAD, DIR).multiply(ROLL.setFromAxisAngle(AHEAD, s.spin + s.t * 9)); this.rockets.setMatrixAt(r++, M.compose(O, R, S.setScalar(2.1))); } // a little bigger in the air: it is gone in a second
     for (const [m, n] of [[this.boxes, b], [this.rockets, r]] as const) { m.count = n; m.visible = n > 0; if (n) m.instanceMatrix.needsUpdate = true; }
   }
+  /** On show, however heavy the picture; in the hall of the garage as well, which draws only what belongs to the car (render/hall.ts). */ private shown = false;
+  indoors(on: boolean): void { this.shown = on; for (const m of [this.boxes, this.rockets]) m.layers.mask = on ? m.layers.mask | HALL | HALL_MIRROR : m.layers.mask & ~(HALL | HALL_MIRROR); }
   /** Something else stands on that roof: the magnet, the parcel. */
   private taken(v: Vehicle): boolean { for (const e of (this.g.powerups as unknown as { effects?: readonly { id: string; owner: Vehicle; holder?: Vehicle; over: unknown }[] }).effects ?? []) if (!e.over && ((e.id === 'lovetrap' && e.owner === v) || (e.id === 'hotpotato' && e.holder === v))) return true; return false; }
 }

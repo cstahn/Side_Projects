@@ -50,10 +50,17 @@ export const PAY = {
   draft: 40, oncoming: 40, grind: 25,                       // per second
   setPieceFire: 1500, setPieceLand: 500, routeBreaker: 2.5, // a charge spent on something as big as a house: 3000 when it is down, and then what it hits
   boom: 60, boomPerMetre: 4, boomMax: 160, donut: 120,
+  heavyRam: 2.6,                                            // least force that counts when the player rams a lorry: it hardly moves, but nothing on the road is braver. At least twice what a rocket gets for it
   weapon: 0.5,                                              // whatever a weapon does pays this share of what the same thing pays with the bumper: points, steps, turbo. Ramming always pays best
   weaponForce: 2.5,                                         // ... of an ordinary ram (3 is the middle of 600 of them): how hard a rocket hits says nothing about the driver. Any higher, and a gentle ram would pay less
   tagMin: 12,                                               // smaller gains do not fly a number across the screen
 } as const;
+/**
+ * A CHAIN OF BANGS (world/chain.ts counts it): the first one pays by its size, like any bang that comes alone; from the second on every one pays `step` more than the one before, up to the `top`th, and those after that a flat `rest`: a whole building site is luck.
+ * What a shot has lit pays half, like everything a weapon does. `mult` = steps for the multiplier at these numbers. When nothing has gone off for `over` seconds the sum is called out once.
+ */
+export const LADDER = { from: 125, step: 30, top: 12, rest: 150, mult: { 3: 0.3, 6: 0.5, 10: 0.7 } as Record<number, number>, over: 1.3, say: 3 } as const;
+/** What the nth bang of a chain pays, n from 2 on. */ export const rung = (n: number): number => (n > LADDER.top ? LADDER.rest : LADDER.from + LADDER.step * (n - 2));
 /** The weapons by the names they have in an event (HarmKind). */ export const TOOLS: ReadonlySet<string | undefined> = new Set(['rocket', 'ball', 'finale']);
 /** What harm pays in this very moment: PAY.weapon while a weapon does it (world/harm.ts says so), else all of it. */
 export const share = (g: { harm?: unknown }): number => (TOOLS.has((g.harm as { tool?: string } | undefined)?.tool) ? PAY.weapon : 1);
@@ -61,7 +68,7 @@ export const share = (g: { harm?: unknown }): number => (TOOLS.has((g.harm as { 
 /** A HOUSE COMES DOWN (world/houses.ts), by size; XL = a petrol station. Points before the multiplier, share of a turbo bar, and what everybody hears. It is one new trick in the chain, its walls are another. */
 export const HOUSE = {
   S: { pay: 150, boost: 0.15, say: 'PERMIT GRANTED' }, M: { pay: 350, boost: 0.25, say: 'UNDER NEW MANAGEMENT' }, L: { pay: 700, boost: 0.35, say: 'CLOSED FOR GOOD' }, XL: { pay: 1000, boost: 0.35, say: 'GRAND CLOSING' },
-} as const;
+} as const; /** Seconds after which it is called out: when the roof is down, and never on top of it. The line under the pot with its name and its points comes at once. */ export const HOUSE_SAID = 0.95;
 
 /** Boost gifts, as a share of ONE full standard bar (boostMax 1). */
 export const BOOST = {

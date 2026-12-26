@@ -21,12 +21,15 @@ import { nameOf } from '../tasks/hunt';
 import { stake } from './duel';
 import { Lead, onRoads } from './lead';
 import { Steady } from './steady';
-import { inSight, ontoWay, past } from './streets';
+import { inSight, ontoWay, past, straightBy } from './streets';
 import type { Modes, Rules, Spot } from './modes';
 import { headline } from './voice';
 
-/** Free roam and the rush do not begin on the street where every crash and race downtown begins: the canal side for the one, three corners of downtown in turn for the other. */
-const ROAM_AT = { pos: { x: -60, y: 0, z: 111 }, heading: -Math.PI / 2 }, RUSH_AT = [/* the very first run: Lumen Street from end to end, 650 m of shops and traffic, even for somebody who never steers */ { pos: { x: -290, y: 0, z: 31 }, heading: -Math.PI / 2 }, { pos: { x: 143, y: 0, z: 62 }, heading: 0 }, { pos: { x: -62, y: 0, z: -112 }, heading: Math.PI / 2 }, { pos: { x: -143, y: 0, z: -50 }, heading: Math.PI }];
+/**
+ * Free roam and the rush do not begin on the street where every crash and race downtown begins: the canal side for the one, four corners of downtown in turn for the other. Where they do begin, the street runs dead straight:
+ * whoever holds GAS and does not steer yet stays on it for 250 m and more, and a house that falls stands close to the right of the lane (tests/rush-start.test.ts).
+ */
+export const ROAM_AT = { pos: { x: -116.6, y: 0, z: 112.5 }, heading: -1.56 }, RUSH_AT = [/* the very first run: Lumen Street from east to west, 700 m of shops and traffic; BROTH & BRO is 150 m ahead, two more behind it */ { pos: { x: 201.2, y: 0, z: -17.1 }, heading: 1.65 }, /* Halogen, CLOSED SOON */ { pos: { x: -110.6, y: 0, z: -100.6 }, heading: -1.54 }, /* Encore, ROW Z */ { pos: { x: -198, y: 0, z: -261.5 }, heading: -1.56 }, /* Chimney, CHEAPER BY FAR */ { pos: { x: -301, y: 0, z: 176.4 }, heading: 0.1 }];
 /** Metres from the goal at which one has arrived; seconds an offer stays after driving out of the ring. */
 const THERE = 35, STAY = 4; /** A find that was reached and left alone: this far away again it is no goal any more. */ const GONE = 320;
 /** Seconds a chain may outlive the clock of the rush. Seconds between two notes of where the car was, how many are kept, and how many a wreck goes back. */
@@ -48,7 +51,7 @@ export class Roam implements Rules {
   begin(e: EventDef, again: boolean): void {
     const g = this.m.g, p = g.vehicles.player, view = this.m.view; this.e = e; this.star = 0; this.minute = false; const free = e.id === FREE;
     if (!free) {
-      if (this.m.fromRoam) this.from = { pos: { ...this.last.pos }, heading: this.last.heading, speed: 25 }; else if (!again || this.m.fromMenu) { const S = RUSH_AT[this.turn++ % RUSH_AT.length], s = g.world.resetPoint(S.pos, S.heading); this.from = { pos: { ...s.pos }, heading: s.heading, speed: 25 }; } // a retry keeps its place, a fresh start from the menu does not
+      if (this.m.fromRoam) { const s = straightBy(g.world, this.last); this.from = { pos: { ...s.pos }, heading: s.heading, speed: 25 }; } else if (!again || this.m.fromMenu) { const S = RUSH_AT[this.turn++ % RUSH_AT.length], s = g.world.resetPoint(S.pos, S.heading); this.from = { pos: { ...s.pos }, heading: s.heading, speed: 25 }; } // a retry keeps its place, a fresh start from the menu does not
       if (this.from) { const s = g.world.resetPoint(this.from.pos, this.from.heading); this.m.place(p, s, 28); }
     }
     if (free) { const s = this.m.takeSession(); if (s) { const nav = navOf(g.world as never), G = this.m.goal, o = this.spot_; if (G && nav && ontoWay(g, nav, p, onRoads(nav, G.pos), o, { ...s.pos })) this.m.place(p, o, 14); else { const near = nav?.snap(s.pos, undefined, 90), off = !!near && (near.dist > nav!.edges[near.edge].half + 3 || Math.abs(g.world.groundY(s.pos.x, s.pos.z) - s.pos.y) > 2); this.m.place(p, off ? g.world.resetPoint(s.pos, s.heading) : s, 14); } /* off the road or in a ditch: on the road beside it. Back from a crash or a duel with somewhere to go: facing that way */ this.lead.clear(true); } else this.m.place(p, g.world.resetPoint(ROAM_AT.pos, ROAM_AT.heading), 25); this.m.challenge.begin(); this.first.begin(); }

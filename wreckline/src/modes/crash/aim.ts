@@ -2,7 +2,7 @@
  * What to go for: where the target of a plan step is right now (the marker during the crash), the way there with nothing but left and right
  * (Lead), and the one thing worth trying next time (the hint on the bill). Reads the game, changes nothing.
  */
-import type { Game } from '../../core/contracts';
+import type { Game, HouseInfo } from '../../core/contracts';
 import type { V3 } from '../../core/types';
 import type { At, CrashSite } from '../../world/districts/data';
 import { clamp, wrapPi } from '../../core/math';
@@ -43,18 +43,22 @@ function whole(g: Game, s: CrashSite, p: Step, me: V3, was: V3): At | null {
 /** Does the road leave the way that the car looks at the start, by more than its own lane, before the site? Then nobody should be told to go straight on. */
 export function bends(s: CrashSite): boolean { const L = s.launch, x = -Math.sin(L.heading), z = -Math.cos(L.heading), R = Math.hypot(s.focus.x - L.x, s.focus.z - L.z) - s.radius; return s.line.some((q) => Math.hypot(q.x - L.x, q.z - L.z) < R && Math.abs((q.x - L.x) * z - (q.z - L.z) * x) > 7); }
 
+/** Houses that can fall (world/houses.ts) and belong to this site: the briefing names them, and with the plan done they are what is left to go for. Read from the city, so a house may come, go or move without a word here. */
+export const shopsOf = (g: Game, s: CrashSite): HouseInfo[] => (g.houses?.list ?? []).filter((h) => h.stage < 2 && Math.hypot(h.pos.x - s.focus.x, h.pos.z - s.focus.z) < s.radius + 10);
+/** NEARLY FRESH, as somebody would write it. */ export const called = (name: string): string => name.toLowerCase().replace(/(^|[\s-])([a-z])/g, (_, a: string, b: string) => a + b.toUpperCase());
 /** What one more thing would have been worth: its price and the multiplier it brings, on top of this bill. */
 const worth = (b: Bill, price: number, mult: number, bonus = 0): number => (b.raw + price) * Math.min(BILL.multMax, b.mult + mult) + bonus - b.raw * b.mult;
 
 /** One concrete thing for the next run, with what it would have been worth. At most 60 letters. */
-export function nextTime(g: Game, s: CrashSite, b: Bill, done: readonly boolean[], picks: readonly { kind: string; gone: boolean }[], missed: boolean): string {
+export function nextTime(g: Game, s: CrashSite, b: Bill, done: readonly boolean[], picks: readonly { kind: string; gone: boolean }[], missed: boolean, /** Steps for which the screen has said "Now!": only those can have been missed by a moment. */ chance: ReadonlySet<number> = new Set()): string {
   if (missed) return 'Stay on the arrows, full gas. The middle is worth millions'; let best = 0, say = ''; const offer = (n: number, text: string) => { if (n > best) { best = n; say = text; } }, left = done.filter((d) => !d).length;
   s.plan.forEach((p, i) => {
     if (done[i]) return; const def = p.ref ? PRICE[p.ref] : undefined, big = p.kind === 'setpiece', heavy = (def ?? 0) > 1_500_000, n = worth(b, big ? BILL.piece : def ?? 400_000, (left === 1 ? 2 : 1) + (big || heavy ? 1 : 0), p.bonus);
-    offer(left === 1 ? Math.max(n, s.medals[1] - b.total) : n, big ? (g.setpieces.list.some((q) => q.id === p.ref && q.fired) ? `Too late for ${p.name}` : `${cap(p.name)} ${were(p.name)} still standing`) : p.land ? `You never landed on ${p.name}` : p.kind === 'hit' ? `You never hit ${p.name}` : `You never got to ${p.name}`);
+    offer(left === 1 ? Math.max(n, s.medals[1] - b.total) : n, big ? (g.setpieces.list.some((q) => q.id === p.ref && q.fired) ? (chance.has(i) ? `Too late for ${p.name}` : `Go for ${p.name} sooner`) : `${cap(p.name)} ${were(p.name)} still standing`) : p.land ? `You never landed on ${p.name}` : p.kind === 'hit' ? `You never hit ${p.name}` : `You never got to ${p.name}`);
   });
   if (!left) {
     for (const q of g.setpieces.list) if (!q.fired && (s.targets.some((t) => t.ref === q.id) || Math.hypot(q.pos.x - s.focus.x, q.pos.z - s.focus.z) < s.radius + 60)) offer(worth(b, BILL.piece, BILL.pieceMult), `${q.name} was still standing`);
+    for (const h of shopsOf(g, s)) offer(worth(b, BILL.house[h.size], b.houses < BILL.houses ? 1 : 0), `${called(h.name)} was still standing`);
     for (const p of picks) if (!p.gone && (p.kind === 'x2' || p.kind === 'x3')) offer(worth(b, 0, p.kind === 'x2' ? 1 : 2), `The +x${p.kind === 'x2' ? 1 : 2} sign was still up`);
     for (const v of g.vehicles.list) if (v.heavy && !v.wrecked && Math.hypot(v.pos.x - s.focus.x, v.pos.z - s.focus.z) < s.radius + 25) offer(worth(b, PRICE[v.def.id] ?? 0, BILL.heavyMult), `A ${v.def.id === 'mixer' ? 'cement mixer' : v.def.id} got away in one piece`);
     if (!say) offer(worth(b, 0, 1), 'Steer into two more cars');

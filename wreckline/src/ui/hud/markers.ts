@@ -27,7 +27,7 @@ interface Tag { e: HTMLElement; t: Txt; until: number; x: number; y: number; /**
 
 export class Markers {
   readonly root = el('div', 'marks'); private task = new Pin('pin-task'); private next = new Pin('pin-next'); private names: NameTag[] = []; private tags: Tag[] = [];
-  /** Points: one running number. What arrives while it is up is added to it. */ private sum = el('div', 'ptag psum'); private sumT: Txt; private sumW: Txt; private sumNew: Flag; /** The NEW tag is on screen. */ get fresh_(): boolean { return this.sumOn && this.sumNew.on; } private word = ''; private fresh = false; private wordAt = -1e9; private shownAt = -1e9; /** Holds the running number still, right under the pot. */ private lane = el('div', 'ptlane');
+  /** Points: one running number. What arrives while it is up is added to it. */ private sum = el('div', 'ptag psum'); private sumT: Txt; private sumW: Txt; private sumNew: Flag; /** The NEW tag is on screen. */ get fresh_(): boolean { return this.sumOn && this.sumNew.on; } private word = ''; private held = 0; private fresh = false; private wordAt = -1e9; private shownAt = -1e9; /** Holds the running number still, right under the pot. */ private lane = el('div', 'ptlane');
   /** The place you are driving to, with its name on it. */ goal: { name: string; pos: V3 } | null = null; private flag = el('div', 'goalpin'); private flagT: Txt; private flagOn: Flag; private fx = 1e9; private fy = 1e9; private sumV = 0; private sumHold = 0; private sumOn = false; private odd = 0;
   w = 844; h = 390; u = 1; /** Corners kept free for the panels. */ panel = { x: 200, y: 205, r: 190 }; left = 40; right = 40; private used: number[] = [];
   /** A bomb stands on your roof: no name in front of it. */ bomb = false;
@@ -95,14 +95,14 @@ export class Markers {
     k.v = k.dx = k.dy = 0; k.e.style.translate = ''; k.x = x; k.y = y; k.w = w2; k.h = h2; k.until = now + (price ? 1000 : 900); k.t.set(text); k.e.className = 'ptag' + (price ? ' price b' + big : text[0] === '-' ? ' minus' : ''); const T = (dy: number, s: number) => `translate(${x.toFixed(1)}px,${(y + dy).toFixed(1)}px) translate(-50%,-50%) scale(${s})`;
     anim(k.e, [{ transform: T(6, 0.4), opacity: 0 }, { transform: T(0, 1.18), opacity: 1, offset: 0.12 }, { transform: T(-4, 1), opacity: 1, offset: 0.22 }, { transform: T(-20 * u, 1), opacity: 1, offset: 0.75 }, { transform: T(-34 * u, 0.9), opacity: 0 }], price ? 1000 : 900, 'ease-out', 'both');
   }
-  /** What the next number is for. `fresh`: new in this chain, so the multiplier went up. */
-  named(word: string, fresh: boolean): void { this.word = word; this.wordAt = performance.now(); this.fresh = fresh || (this.fresh && this.wordAt - this.shownAt < 300); }
+  /** What the next number is for. `fresh`: new in this chain, so the multiplier went up. `hold`: a house has fallen: its name and its points begin a line of their own, and the walls that still break then only add to it. */
+  named(word: string, fresh: boolean, hold = false): void { const now = performance.now(); if (hold) { this.held = now + 1500; this.sumHold = 0; } else if (now < this.held) { this.wordAt = now; return; } this.word = word; this.wordAt = now; this.fresh = fresh || (this.fresh && this.wordAt - this.shownAt < 300); }
   /** Points have a lane of their own under the pot they go into, beside the street. They count together there, always with a name, then go up. */
   private add(g: Game, n: number): void {
     if (this.hush || this.lean) return; const now = performance.now(), near = now - this.wordAt < 300;
     if (!this.sumOn || now > this.sumHold) { this.sumV = 0; this.sumW.set(''); this.sumNew.set(false); this.shownAt = -1e9; this.sumOn = true; }
     if (near && this.fresh) { this.fresh = false; this.sumNew.set(true); this.sumW.set(this.word); this.shownAt = now; }
-    else if (now - this.shownAt > 260 && !(this.sumNew.on && now - this.shownAt < 620)) { const w = near && this.word ? this.word : (g.score.chain.last || this.word || 'SMASH').replace(/ x\d+$/, '').toUpperCase(); this.sumW.set(w.length > 18 ? this.word || 'SMASH' : w); this.shownAt = now; }
+    else if (now - this.shownAt > 260 && !(this.sumNew.on && now - this.shownAt < 620)) { const w = (near || now < this.held) && this.word ? this.word : (g.score.chain.last || this.word || 'SMASH').replace(/^(?!CHAIN x)(.*) x\d+$/, '$1') /* a chain of bangs is its number */.toUpperCase(); this.sumW.set(w.length > 18 ? this.word || 'SMASH' : w); this.shownAt = now; }
     this.sumV += n; this.sumHold = now + 620; this.sumT.set('+' + commas(this.sumV)); this.calm(); anim(this.sum, [{ transform: 'scale(1.18)', opacity: 1 }, { transform: 'none', opacity: 1 }], 140, 'ease-out', 'forwards');
   }
   /** Simple race look: no running count, one short line when a chain is safe. */ lean = false;

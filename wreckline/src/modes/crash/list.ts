@@ -26,7 +26,7 @@ export const SITE_LIST: readonly Row[] = [
 export const EVENT = 'crash-';
 /** Medal lines that moved since the site was built. Here and not beside the site, because the files of the districts are part of the fingerprint of the baked map (tools/lib/map-hash.mjs); with the next bake they may go there.
  *  LAST GASP is a house that falls since v0.4: in 30 steered runs it was worth 65 million in the middle. These lines give as many golds, silvers and bronzes as before. */
-const MOVED: Record<string, [number, number, number]> = { 'checkout-time': [80_000_000, 200_000_000, 430_000_000] };
+const MOVED: Record<string, [number, number, number]> = { 'checkout-time': [80_000_000, 200_000_000, 430_000_000], /* wrecks cook off since v0.4: with 300 the gold came in 21 of 40 runs, before in 12 of 36 */ /* measured at the end of v0.4, 30 runs each of a decent and a great driver, before and after: with these lines gold is as rare as it was */ 'rush-hour': [95_000_000, 190_000_000, 320_000_000], 'off-ramp': [150_000_000, 215_000_000, 340_000_000], 'level-five': [130_000_000, 180_000_000, 360_000_000] };
 let extra: CrashSite[] = [], seen = -1, joined: CrashSite[] = [];
 /** Tests and dev pages: try a site that no district has yet. */
 export function tryoutSites(s: CrashSite[]): void { extra = s; seen = -1; }

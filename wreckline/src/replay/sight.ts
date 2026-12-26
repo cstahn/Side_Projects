@@ -73,6 +73,6 @@ export class Sight {
   /** Share of the picture that something nearer than NEAR stands in front of: a few rays all over it. */
   cover(p: V3, at: V3, fov: number, aspect: number, f: number, but = '', nx = 5, ny = 3): number {
     let x = at.x - p.x, y = at.y - p.y, z = at.z - p.z; const l = Math.hypot(x, y, z) || 1, h = Math.hypot(x, z) || 1, t = Math.tan(fov * Math.PI / 360), d = this.d, o = this.o; x /= l; y /= l; z /= l; const rx = -z * l / h, rz = x * l / h, ux = -rz * y, uy = rz * x - rx * z, uz = rx * y; let n = 0; o.x = p.x; o.y = p.y; o.z = p.z;
-    for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const a = (((i + .5) / nx) * 2 - 1) * t * aspect, b = (((j + .5) / ny) * 2 - 1) * t; d.x = x + rx * a + ux * b; d.y = y + uy * b; d.z = z + rz * a + uz * b; const k = Math.hypot(d.x, d.y, d.z); d.x /= k; d.y /= k; d.z /= k; if (this.ray(o, d, NEAR, f, at, but) >= 0) n++; } return n / (nx * ny);
+    for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const a = (((i + .5) / nx) * 2 - 1) * t * aspect, b = (((j + (i & 1 ? .75 : .25)) / ny) * 2 - 1) * t /* every other column half a step higher: a beam across the whole picture lay between the rows and nobody saw it */; d.x = x + rx * a + ux * b; d.y = y + uy * b; d.z = z + rz * a + uz * b; const k = Math.hypot(d.x, d.y, d.z); d.x /= k; d.y /= k; d.z /= k; if (this.ray(o, d, NEAR, f, at, but) >= 0) n++; } return n / (nx * ny);
   }
 }

@@ -108,9 +108,9 @@ export class Fitting {
     this.t += dt; if (n !== this.now && (this.t >= 0.5 || n === 'brake')) { this.now = n; this.t = 0; } return this.now;
   }
 }
-/** The car is just going round the corner that was on the sign, or straightening out behind it: nobody plans another way now (modes/lead.ts, rivals/open.ts). */
-export const rounding = (v: unknown): boolean => {
-  const c = v as { corner?: Corner; hand?: number; yawRate?: number; speed?: number; input?: { steer: number } }, C = c.corner; if (C && c.hand) return (C.on && !C.wait) || (Math.abs(c.input?.steer ?? 0) > 0.3 && Math.abs(c.yawRate ?? 0) > 0.35 && (c.speed ?? 0) > 8); /* by hand nothing books a corner: the thumb and the car say it */
+/** The car is just going round the corner that was on the sign, or straightening out behind it: nobody plans another way now (modes/lead.ts, rivals/open.ts). `out` = metres it is beyond the edge of that way: by hand nobody knows which corner the thumb means, and whoever is that far beside the way has taken another one, however long the thumb stays over. */
+export const rounding = (v: unknown, out = 0): boolean => {
+  const c = v as { corner?: Corner; hand?: number; yawRate?: number; speed?: number; input?: { steer: number } }, C = c.corner; if (C && c.hand) return out < 12 && ((C.on && !C.wait) || (Math.abs(c.input?.steer ?? 0) > 0.3 && Math.abs(c.yawRate ?? 0) > 0.35 && (c.speed ?? 0) > 8)); /* by hand nothing books a corner: the thumb and the car say it */
   return !!C && C.tx !== Infinity && ((C.on && !C.wait) || C.settle > 0);
 };
 /** Bends gentler than this are no turns: the road goes round, and the car with it. */ export const LEAST = 0.28;

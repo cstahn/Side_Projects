@@ -27,8 +27,9 @@ export const glasshouseSites: CrashSite[] = [
       { text: 'Blast by the crane', kind: 'setpiece', ref: 'crane', at: { x: 29, z: -58 }, bonus: 1_500_000, name: 'the crane', mark: { x: 29, z: -58, y: 14 } },
     ],
     shots: [
-      { from: up(13, 16, 29), to: up(-11, 13, 25), look: up(1, 1, -4), seconds: 1.9 },
-      { from: up(9, 2.4, 6), to: up(14, 2.8, 7.4), look: up(30, 2, -4), seconds: 1.4 },
+      { from: up(13, 16, 29), to: up(-11, 13, 25), look: up(1, 1, -4), seconds: 1.7 },
+      { from: up(-7, 4.4, 14), to: up(-11, 3.6, 9), look: up(-40, 4, -4), seconds: 1.1 }, // NEARLY FRESH, the house at the corner that can fall
+      { from: up(9, 2.4, 6), to: up(14, 2.8, 7.4), look: up(30, 2, -4), seconds: 1.3 },
       { from: up(-9, 3, -12), to: up(-9, 6, -30), look: up(26, 24, -58), lookTo: up(8, 12, -72), seconds: 1.6 },
       { from: up(8, 4.5, 150), to: up(4, 1.7, 170), look: up(2, 1, 176), seconds: 1.3 },
     ],
@@ -59,7 +60,7 @@ export const glasshouseSites: CrashSite[] = [
     ],
     shots: [
       { from: up(34, 16, -101), to: up(27, 12, -110), look: up(-6, 1, -110), seconds: 1.8 },
-      { from: up(-19, 2.2, -113), to: up(-42, 2.2, -114), look: up(-32, 2, -125), lookTo: up(-58, 2, -125), seconds: 1.6 },
+      { from: up(-19, 2.2, -113), to: up(-42, 2.2, -114), look: up(-32, 2, -125), lookTo: up(-46, 2, -125), seconds: 1.6 },
       { from: up(1, 3.2, -103), to: up(3.5, 2.6, -94), look: up(14.6, 1.2, -88), lookTo: up(17, 4.5, -66), seconds: 1.5 },
       { from: up(116, 3.4, -108), to: up(131, 1.7, -109), look: up(137, 1, -113.5), seconds: 1.2 },
     ],

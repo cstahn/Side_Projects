@@ -72,7 +72,7 @@ export function createVehicles(g: Game): Vehicles {
     b.setTranslation(v.pos, true); b.setRotation(v.rot, true); b.setLinvel(v.vel, true); b.setAngvel(v.ang, true);
     if (v.drifting) v.drifting = false; if (v.boosting) { v.boosting = false; ev.emit('boostEnd', { v }); }
     v.speed = v.fwdSpeed = speed; v.latSpeed = 0; v.grounded = 4; v.wasGrounded = 4; v.airTime = 0; v.driftAngle = v.driftTime = 0; v.recover = v.kickT = 0; v.spinTurn = v.driftHeld = false; v.brakeT = 0;
-    v.wrecked = false; v.wreckTime = 0; v.loose = false; v.stun = 0; v.sinceHit = 99; v.instigator = 0; v.instigatorUntil = 0; v.hitMark = v.killer = -1; v.hitTime = -9;
+    v.wrecked = v.fallen = false; v.wreckTime = 0; v.loose = false; v.stun = 0; v.sinceHit = 99; v.instigator = 0; v.instigatorUntil = 0; v.hitMark = v.killer = -1; v.hitTime = -9;
     v.shotT = v.slip = v.slipReady = 0; v.boostHeld = v.input.boost; v.freeT = v.blockT = v.pushT = v.stuckT = v.flipT = v.restT = v.touching = v.wallT = v.wallSide = v.landT = v.scrapeT = v.worldHitT = 0; v.steerS = v.yawRate = v.accF = v.accR = v.joltY = 0; v.asleep = false; v.steps = 0; v.jumped = false;
     v.hit.fill(0); copy(v.gn, up); v.aimX = fw.x; v.aimZ = fw.z; v.rig.susp.fill(0); v.rig.steer = 0; v.rig.brakeLight = v.rig.reverse = false; if (v.kind !== 'traffic' || repair) v.rig.indicator = 0;
     if (v.flat) { v.flat = v.rig.flat = 0; solid(v); }
@@ -549,7 +549,7 @@ export function createVehicles(g: Game): Vehicles {
   }
   function checkStuck(v: Car, dt: number): void {
     if (!v.hero) return;
-    const bottom = floorY(v); if (v.pos.y < bottom) { if (v.wrecked && v.kind === 'player' && !self.autoReset) return; rescue(v); return; }
+    const bottom = floorY(v); if (v.pos.y < bottom) { if (v.kind === 'player' && !self.autoReset) { if (v.wrecked) return; const M = g.modes?.view?.mode; if (g.playing && M && M !== 'pileup') { v.fallen = true; return; } /* in a run the mode says where to: the nearest road may be a corner further on in a race, and outside the Bowl in the arena */ } rescue(v); return; }
     if (v.wrecked) return;
     const inp = v.input, wait = v.kind === 'player' ? 1.2 : 2.6;
     v.flipT = v.up.y < 0.4 && v.grounded < 2 && v.speed < 7 ? v.flipT + dt : 0;

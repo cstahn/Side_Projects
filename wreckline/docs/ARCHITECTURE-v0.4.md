@@ -84,7 +84,7 @@ Slow motion scales game time, never the physics step, so physics stays stable. F
 - **The two buttons of a result** come from `after()` in `ui/next.ts`: the big one stays in the mode, the small one is `nextStep()`. The bill of a crash asks `crashAgain()`. Menu and title show the same next step.
 - **Back on the road in a race** (`modes/race.ts`, `land()`): the road where it happened, facing the way the race goes, with never fewer metres to go than the car had at best on this leg (`peak`), outside the ring of the checkpoint, and with about three seconds to the next corner. Only roads count from which the way does not lead round first; whoever drives in the river bed comes back in it. More than 120 m off the course the car goes back onto the course.
 - **A find as the goal in Free Roam:** `Goal.task` is the line that says what to do there. `roam.ts` alone writes and ends it; in the open city of Crash Mode a find is only an address, and `crash/run.ts` ends it when it is found. TRY AGAIN (`tasks/again.ts`) looks for an open run-up of 60 to 150 m instead of the way the car came.
-- **What BOOM is for** (`crash/run.ts`): `use()` names one step, `does()` keeps five per cent in hand and is for "now", `hits()` goes to the last metre and is for saying afterwards that it was too far.
+- **What BOOM is for** (`crash/run.ts`): one state for the officer, the button, the marker, the clock and the plan. `giveUp()` drops a target nobody can reach any more, everywhere at once; `can()` keeps "Now!" true for two seconds. `use()` names one step, `does()` keeps five per cent in hand and is for "now", `hits()` goes to the last metre and is for saying afterwards that it was too far.
 - **What holds something up is never detail.** In the world builder `det()` is only for things nobody misses from 25 m on. Wires, legs and words go into `b.whole()`. Check with `node tools/thin.mjs`.
 - **Lessons.** `save.d.tutorial` has no free bit left. New lessons are words in `save.d.words` (`ui/words.ts`).
 - **Trees** come from `tools/textures/sprays.py`: run it again after any full rebuild of the leaf atlas. `world/headroom.ts` takes out every tree whose crown would grow into a bridge. `join_cars.py` adds the rings that stand in for fast spokes (`wheel_blur.py`); `map_street.py` leaves them out for parked cars.
@@ -107,7 +107,9 @@ A real iPhone threw v0.3 out. The whole story is in `docs/PHONE-v0.3.1.md`. Ever
 - `core/pedals.ts` turns taps into pedals and has no game in it: hold = gas, tap and hold = turbo, brake soft and then firm. Its times are those of the touch events, never game time.
 - `turnSpeed()` in `vehicle/corner.ts` is the speed the banner shows; `handSpeed()` is only its base. The banner's colour comes from the same number.
 - `TRACK` in `modes/form.ts` holds one number per race: how much easier the others are there, because a hand is slower than the old autopilot.
-- Going back onto the road (`race.ts`, `course()`): near the missed corner, not at the best place by road. `rivals/open.ts` believes a jump in the distance only when it lasts.
+- Going back onto the road (`race.ts`, `course()`): near the missed corner, not at the best place by road. The furthest place (`high()`) is only believed where its metres were measured. A car that falls through the ground in one piece raises `Car.fallen`, and `respawn.ts` asks the mode where to: `rescue()` in `vehicles.ts` knows only the nearest road. `rivals/open.ts` believes a jump in the distance only when it lasts.
+- The sign does not change its mind in the middle of a corner (`rounding()` in `vehicle/corner.ts`). By hand nothing books a corner, so that means: thumb over, car coming round, and no more than 12 m beside the way.
+- A turbo ends with the car: what is held is gas when it is back on the road (`dry()` in `core/pedals.ts` for a wreck, `respawn.ts` for a car that is lifted back).
 
 **The map**
 - One map for all modes: `ui/hud/gps.ts` draws, `ui/hud/gps-data.ts` holds the outlines of streets, tracks and water as plain lines. There is no baked picture of the city any more.
@@ -116,11 +118,22 @@ A real iPhone threw v0.3 out. The whole story is in `docs/PHONE-v0.3.1.md`. Ever
 **Things that blow up and fall**
 - One door for harm: `g.harm` (`world/harm.ts`). `blast()` is now, `later()` waits for its turn, `hit()` is one solid blow at one point. `harm.tool` names the weapon at work, so that the score knows; `harm.shot` stays true for whatever a shot has lit, however many bangs lie between: in a race nothing of that closes the course. Nobody sends `explosion` by hand.
 - The conductor (`world/chain.ts`) lets one bang follow the other, every 0.34 s near the camera. Crash Mode keeps its own beat.
+- **Seen, not only counted.** What the player rams or shoots at speed is thrown up, forward and out of the lane (`hurl()` in `vehicle/cookoff.ts`) and goes off a third of a second later, ahead of them. A rammed tanker drives off on its own jet. The conductor lets go first what has just been rammed, then what is in the picture (`Host.sees`); behind the player's back things within 12 m go up as one. `tests/bangs-seen.test.ts` drives through a Rush with the real camera and counts bangs in view, not bangs; `VIEW=rush,roam,race` prints tables.
+- **The camera waits for a falling house** (`hang()` in `render/camera.ts`, called by `watch()` in `world/houses.ts`): in free roam and Rush, once in 12 seconds, for M and L or when several fall. It stays before the front, rises and widens until the roof lies there. Camera only; it goes with the switch for slow motion (`tests/house-seen.test.ts`).
 - A blast never wrecks a car that somebody drives, and pushes it by 3 m/s at most.
-- A house that falls is one line in `world/houses-list.ts`; then `node tools/lots.mjs check` and a bake. Its parts (`houses-kinds.ts`, `houseparts.ts`) stand in the table of props: standing or in ruins it costs no draw call. Lots are taken after the districts have built, so that nobody's dice move.
+- A house that falls is one line in `world/houses-list.ts`; then `node tools/lots.mjs check` and a bake. The first rule for a place is the way out: 18 m of free road or land behind the house (`RULE.out` in `tools/lib/lots.ts`, `room()`), so that nobody breaks through at 60 mph and is stopped dead a moment later. Only scaffolds lean on a wall. Its parts (`houses-kinds.ts`, `houseparts.ts`) stand in the table of props: standing or in ruins it costs no draw call. Lots are taken after the districts have built, so that nobody's dice move.
 - Holes in ordinary walls are further entries of the mesh of the broken shop windows (`world/shopglass.ts`), in the order in which they came. Whoever changes that order has to change the tape as well (`Tape.unglass`). `ColliderRef.look` says what a wall is made of.
 - Balconies and awnings are props that hang (`hung` in `propdefs-fronts.ts`): no collider of their own, they never touch a car.
 - `tools/lib/map-hash.mjs` lists the files in `src/world` that do not change the baked map. After any other change there: `node tools/bake-map.mjs`.
+
+**Looks** (repairs after the testers)
+- A lamp's light is taken apart before it goes into the map of lamps (`tint()` in `render/gfx.ts`): as much plain light as it is bright, all the way, and its colour on top. Signs keep 45 % of their colour over half of the reach (`TINT`), so the street is as light as before and no longer pink. The full colour is in the sign itself and in the wet road.
+- A part of a house between the lens and the player's car is not drawn at all (`vHide` in `midnight.ts`, worked out per part from the box that `Stock.stand()` writes above the blue of its colour; loose pieces: `Props.inWay()`). No dots over the car. Its shadow stays.
+- Corners with 2 as their part byte turn about the upright axis and swing away from the car (`spin()` in `houseparts.ts`: the brushes of the car washes). It costs nothing on the processor.
+- The rooms behind broken shop windows are worked out in the shader, one of four by the number of the window, without any picture. `goods()` and `shard()` soften every edge by the size of a dot, so nothing flickers at 30 m.
+- While a wreck is steered (`fx.clear` above 1) there is a clear hole in fire and smoke round it (`uCarS.z`, `veil()` in `sprites.ts`). In the last look black smoke is thinner and rises faster (`Sprites.airy`).
+- Glass over a picture that blurs what lies behind it (`backdrop-filter`) is plain on a turned page: Chromium cuts the blur to the pane as if it stood upright.
+- The first two runs are driven in the light of the title picture (hour 18.4), so nothing jumps after PLAY.
 
 **Weapons**
 - `weapons/weapons.ts` counts shots, aims (`aim.ts`) and says `shot`. What flies belongs to a `Shooter` (`rockets.ts`, `ball.ts`); a new weapon is a line in `defs.ts` and one more Shooter. FIRE is read by `powerups.ts`: an item from the road goes first.
@@ -128,10 +141,18 @@ A real iPhone threw v0.3 out. The whole story is in `docs/PHONE-v0.3.1.md`. Ever
 
 **Points, replay, sound**
 - What a weapon wrecks pays about half of what a ram pays. Names for that come from `shotName()` in `score/labels.ts`.
-- The tape has two rings of notes, one for the big things (wrecks, blasts, houses, giants). Read both through `tape.heard`. `Shot.on` names the fall a shot is about. The bowling balls are on the tape 30 times a second.
+- A chain of bangs climbs a ladder (`LADDER` in `score/tuning.ts`): from the second on each pays 30 more than the one before, 3, 6 and 10 move the multiplier, and one call-out sums it up when it is quiet. No call-out stands on the explosion or the house it praises: the line under the pot comes at once, the words when the roof is down.
+- The tape has two rings of notes, one for the big things (wrecks, blasts, houses, giants). Read both through `tape.heard`. `Shot.on` names the fall a shot is about. The bowling balls are on the tape 30 times a second; a size below 0 is the age of a crack, and `tumble()` in `weapons/ball.ts` knows from that where the halves lie.
 - Blasts choose their sound in `blast()` in `audio/wiring.ts`, by size, distance, look and kind. Loops (`gasjet`, `ball_roll`, `alarm_a`, `alarm_b`) sound for as long as somebody asks for them, plus 0.9 s. The new recordings are made of noise and sines alone (`tools/audio/boom.py`). About 28 KB are left of the 5 MB for sound files.
 
-**Saves** are version 4: `gear` (the weapon), `words`, `form` lowered once by 0.15 for saves from before.
+**Words on the screen**
+- `ui/coach.ts` is one list of lessons. Without a `theme` a lesson belongs to the first run (gas, steer, turbo, fire, bank, the pink sign); every later run shows what is left of those and one theme, the first that comes up. `QUIET` (8 s) lies between two; only `urgent` ones do not wait. `gone` takes a line away the moment it is no longer true. Lines under the map: two lines, 34 letters at most (`LINES` in the layout test).
+- A lesson about a button stands over it (`ui/teach.ts`, `place()`): it keeps to its half of the picture, lies on nothing in `SOLID`, and looks for its place again when `Hud.plates` changes. A new button or plate goes into both, and into `BOXES` in `tests/crowd.ts`. The pink sign waits while a bubble is up.
+- FIRE shows what the next press does: `onTop()` in `ui/hud/fire.ts` has the order of `use()` in `powerups.ts`. An item with `again()` has to be in `TAKES` (`powerups/defs.ts`); a test compares them.
+- Orange diamond = blows up. The pink ones in the dash are called charges.
+- Names of people, cars and weapons keep their capitals because `ui.ts` hands them to `proper()` in `ui/dom.ts`.
+
+**Saves** are version 4: `gear` (the weapon), `words`, `drives` (1 = the card "You drive now" is still to be shown; set once for every older save that has driven), `form` lowered once by 0.15 for saves from before.
 
 **Measure:** `node tools/load.mjs` drives six times through the city and compares draw calls and triangles with the budgets of `docs/PLAN-v0.4.md`. `node tools/phone.mjs count` after PLAY may be 295 MB at most.
 

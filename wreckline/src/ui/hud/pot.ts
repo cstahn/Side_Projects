@@ -56,6 +56,7 @@ export class Pot {
     anim(this.fx, [{ opacity: 0, transform: 'scale(.8)' }, { opacity: 1, transform: 'scale(1.04)', offset: 0.1 }, { opacity: 1, transform: 'none', offset: 0.2 }, { opacity: 1, transform: 'none', offset: 0.85 }, { opacity: 0, transform: 'none' }], 900, 'ease-out');
   }
   /** Banked, but the number is still on its way to the corner. */ get inFlight(): number { let n = 0; for (const f of this.flying) n += f.n; return n; }
+  /** It is on the screen. */ get up(): boolean { return this.on.on; }
   /** The arena has no chain. */ off(): void { this.on.set(false); this.flying.length = 0; }
   reset(): void { this.shown = 0; this.mult = 0; this.hold = 0; this.flying.length = 0; this.on.set(false); }
 

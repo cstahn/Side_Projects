@@ -23,7 +23,7 @@ import { clamp, dot } from '../core/math';
 import { BoostBank } from './boost';
 import { Chain } from './chain';
 import { airName, chainName, counted, driftName, mixedSmash, nearName, propName, shotName, spinName, streakLabel, wallName, wreckName } from './labels';
-import { BOOST, CHAIN, HOUSE, MAYHEM, MERGE, PAY, STREAK, TOOLS, WATCH, WRECKED } from './tuning';
+import { BOOST, CHAIN, HOUSE, HOUSE_SAID, LADDER, MAYHEM, MERGE, PAY, rung, STREAK, TOOLS, WATCH, WRECKED } from './tuning';
 import { PlayerWatch, type HeldSink } from './watch';
 import { CLAIM, claimOf, claimWord } from './insurance';
 import { Rescue } from './rescue';
@@ -62,7 +62,7 @@ class ScoreSystem implements Score, HeldSink {
   private recent: { v: Vehicle | null; t: number }[] = Array.from({ length: 6 }, () => ({ v: null, t: -99 })); private ri = 0; // last cars touched
   private tangle: Vehicle[] = [];                          // cars that were part of the crash that wrecked the player
   private sawFlag = false; private staleFlag = false;      // v.wrecked was seen during this wreck / is left over from the last one
-  /** Number of the last bang in its chain (world/chain.ts). */ private bangs = 0; private falling = '';                                    // set piece the clock is waiting for
+  /** Number of the last bang in its chain (world/chain.ts). */ private bangs = 0; /** The chain that is running: its number, what it has paid, when the last one went off. */ private row = { n: 0, sum: 0, t: -99 }; /** Call-outs that wait until what they praise has been seen. */ private later: { t: number; a: string; b: string }[] = []; private falling = '';                                    // set piece the clock is waiting for
   private waiting: (EventMap['wreck'] & { tool: string })[] = [];               // wrecks of this step, handled in postPhysics
   /** Cars a weapon has just wrecked: when they burn out and blow up, that has been paid. */ private shotDown: { v: Vehicle; t: number }[] = []; private fired = 'rocket';
   private lastTag = -9; private booked = false;
@@ -82,7 +82,7 @@ class ScoreSystem implements Score, HeldSink {
     this.groups = { smash: grp(), chain: grp(), boom: grp(), hit: grp(), scrap: grp(), wall: grp(), shot: grp() };
     const on = <K extends keyof EventMap>(k: K, f: (e: EventMap[K]) => void) => g.events.on(k, (e) => { if (g.playing && !this.shut) f.call(this, e); });
     on('impact', this.onImpact); on('smash', this.onSmash); on('wreck', this.noteWreck); on('explosion', this.onExplosion);
-    on('chainBang', (e) => { if (e.by !== PLAYER) return; g.ui?.callout?.(`CHAIN x${e.n}`, '', 'hot'); g.audio?.play?.('chain_up', { rate: 0.84 * 2 ** (Math.min(12, e.n - 3) / 12) }); }); // one after the other goes up (world/chain.ts): half a tone higher each time
+    on('chainBang', (e) => { if (e.by !== PLAYER) return; g.audio?.play?.('chain_up', { rate: 0.84 * 2 ** (Math.min(12, e.n - 3) / 12) }); }); // one after the other goes up (world/chain.ts): half a tone higher each time. The number runs along under the pot; nothing stands in front of the fire while it burns
     on('setPieceFired', this.onFired); on('setPieceLanded', this.onLanded); on('houseDown', this.onHouse);
     on('shot', (e) => { if (e.v !== this.car) return; this.fired = e.id === 'rockets' ? 'rocket' : e.id; if (e.id === 'ball') { this.flushGroup('shot'); this.groups.shot.serial = -1; } }); // every ball is a frame of its own
     on('jumpStart', (e) => { if (e.v === this.car && !this.watch.mine) this.watch.foreign.air = true; });
@@ -99,10 +99,10 @@ class ScoreSystem implements Score, HeldSink {
   /** Midnight Rush after 0:00: the number on the screen is the result, nothing is added any more. */
   private get shut(): boolean { const m = this.g.modes?.view; return !!m && m.mode === 'roam' && m.phase === 'outro'; }
 
-  action(kind: ActionKind, label: string, points: number, opts?: { pos?: V3; mult?: number }): void {
+  action(kind: ActionKind, label: string, points: number, opts?: { pos?: V3; mult?: number; /** It is what it is: no less for having had much of it already. */ full?: boolean }): void {
     if (!this.g.playing || this.shut) return;
     if (kind === 'jump' && has(this.car, 'goat')) points *= JUMP_PAY;
-    const p = this.c.fair(kind, Math.max(0, Math.round(points) || 0)), fresh = this.c.add(kind, label, p, opts?.mult ?? 0);
+    const p0 = Math.max(0, Math.round(points) || 0), p = opts?.full ? p0 : this.c.fair(kind, p0), fresh = this.c.add(kind, label, p, opts?.mult ?? 0);
     this.tell(kind, label, p, fresh);
     if (opts?.pos) this.tag(p, opts.pos);
   }
@@ -151,7 +151,7 @@ class ScoreSystem implements Score, HeldSink {
     for (const k in this.groups) { const G = this.groups[k as GroupId]; G.serial = -1; G.owed = 0; G.last = G.start = G.told = -99; }
     const r = this.run;
     r.wrecks = r.rivalWrecks = r.heavies = r.smashes = r.nearMisses = r.bestChain = r.bestStreak = r.banks = r.fumbles = r.lost = r.paybacks = r.houses = r.shot = r.shotRivals = r.shotHeavies = 0;
-    this.heldOwed.points = 0; this.heldOwed.told = -99; this.waiting.length = this.shotDown.length = 0; this.fresh = true;
+    this.bangs = this.row.n = this.row.sum = this.later.length = 0; this.row.t = -99; this.heldOwed.points = 0; this.heldOwed.told = -99; this.waiting.length = this.shotDown.length = 0; this.fresh = true;
     const v = this.g.vehicles?.player; if (v) this.bar.begin(v);
   }
 
@@ -168,7 +168,7 @@ class ScoreSystem implements Score, HeldSink {
     // the events say when the player is wrecked and back; the flag is checked too, so no order of events can leave the chain stuck
     if (v.wrecked) { if (this.down) this.sawFlag = true; else if (!this.staleFlag) { this.wrecked(0); this.sawFlag = true; } }
     else { this.staleFlag = false; if (this.down && this.sawFlag) this.back(false); }
-    this.settleWrecks();
+    this.settleWrecks(); this.speak();
     if (!this.down) this.watch.step(v, dt); else { this.downT += dt; if (this.c.atRisk) this.reach(v); else this.saver = null; if (this.claim && this.downT > 0.3) this.insure(v); }
     this.rescue.step(v, dt, this.down && this.c.atRisk);
     this.flush(false);
@@ -196,26 +196,26 @@ class ScoreSystem implements Score, HeldSink {
   }
 
   /** Adds a small event to the group it belongs to, or starts a new group (= a new action). */
-  private merge(id: GroupId, kind: ActionKind, type: string, one: string, many: string, points: number, pos: V3): void {
+  private merge(id: GroupId, kind: ActionKind, type: string, one: string, many: string, points: number, pos: V3, /** A further bang of the same chain: it belongs to it however long that lasts, and pays in full. */ link = false): number {
     const G = this.groups[id], m = MERGE[id], p = Math.max(0, Math.round(points));
-    const same = G.serial === this.c.serial && this.c.active && this.clock - G.last <= m.gap && this.clock - G.start <= m.span
+    const same = G.serial === this.c.serial && this.c.active && (link || (this.clock - G.last <= m.gap && this.clock - G.start <= m.span))
       && G.kind === kind && (G.type === type || id === 'smash' || id === 'chain' || id === 'scrap');
     if (!same) {
       if (G.owed) this.flushGroup(id);
       G.type = type; G.one = one; G.many = many; G.n = 1; G.mixed = false; G.kind = kind; G.start = G.last = G.told = this.clock; G.owed = 0;
-      this.action(kind, this.groupName(id), p, { pos });
+      const was = this.c.pot; this.action(kind, this.groupName(id), p, { pos, full: link });
       G.serial = this.c.serial;
-      return;
+      return Math.round(this.c.pot - was);
     }
     if (G.type !== type) G.mixed = true;
-    const q = this.c.fair(kind, p); G.n++; G.last = this.clock; G.owed += q;
+    const q = link ? p : this.c.fair(kind, p); G.n++; G.last = this.clock; G.owed += q;
     this.c.grow(this.groupName(id), q);
     this.tag(q, pos);
-    if (this.clock - G.told >= MERGE.emitEvery) this.flushGroup(id);
+    if (this.clock - G.told >= MERGE.emitEvery) this.flushGroup(id); return q;
   }
   private groupName(id: GroupId): string {
     const G = this.groups[id]; if (id === 'wall') return wallName(G.n); if (id === 'shot') return shotName(G.type, G.n);
-    if (id === 'boom' && this.bangs >= 3) return `CHAIN x${this.bangs}`;
+    if (id === 'boom' && this.bangs >= LADDER.say) return `CHAIN x${this.bangs}`;
     if (id === 'chain') return chainName(G.n);
     if (id === 'smash' && G.mixed) return mixedSmash(G.n);
     return counted(G.one, G.many, G.n);
@@ -349,9 +349,9 @@ class ScoreSystem implements Score, HeldSink {
   private onWreck(e: EventMap['wreck'] & { tool: string }): void {
     const v = e.victim, me = this.car;
     if (e.by !== PLAYER) { const r = this.g.rivals?.list.find((x) => x.id === e.by); if (r) this.bar.give(r.vehicle, BOOST.rivalWreck); return; }
-    const rival = v.kind === 'rival', f = this.force(e.force), run = this.run, s = this.streak;
+    const rival = v.kind === 'rival', run = this.run, s = this.streak;
     const touched = this.clock - (this.touch.get(v) ?? -99) <= WRECKED.touchMemory;
-    const mine = touched || e.cause === 'payback' || (e.cause === 'ram' && this.near(v.pos));
+    const mine = touched || e.cause === 'payback' || (e.cause === 'ram' && this.near(v.pos)), f = Math.max(this.force(e.force), v.heavy && mine && e.cause === 'ram' ? PAY.heavyRam : 0);
     run.wrecks++; if (rival) run.rivalWrecks++; if (v.heavy) run.heavies++;
     s.count++; s.timer = STREAK.window; run.bestStreak = Math.max(run.bestStreak, s.count);
     let points = v.def.value * PAY.wreck * f * STREAK.pay[Math.min(s.count, STREAK.pay.length) - 1] * (mine ? 1 : PAY.wreckKnockOn);
@@ -379,7 +379,7 @@ class ScoreSystem implements Score, HeldSink {
   private shot(e: EventMap['wreck'] & { tool: string }, points: number): void {
     const v = e.victim, me = this.car, k = PAY.weapon, rival = v.kind === 'rival', s = this.streak.count, D = this.shotDown; this.run.shot++; if (rival) this.run.shotRivals++; if (v.heavy) this.run.shotHeavies++; D.push({ v, t: this.clock }); if (D.length > 24) D.shift(); if (rival && me && has(me, 'repossessed')) this.loot(me, v);
     const who = rival ? this.g.rivals?.list.find((r) => r.vehicle === v)?.name : undefined; if (v.heavy || who) this.action('weapon', v.heavy ? 'HEAVY DUTY' : `${who} wrecked`, points, { pos: e.pos, mult: v.heavy ? CHAIN.heavyMult * k : 0 });
-    else { this.merge('shot', 'weapon', e.tool, '', '', points, e.pos); const n = this.groups.shot.n; if (e.tool === 'ball' && (n === 3 || n === 6)) this.g.ui?.callout?.(shotName('ball', n), `${n} cars, one ball`, 'hot'); }
+    else { this.merge('shot', 'weapon', e.tool, '', '', points, e.pos); const n = this.groups.shot.n; if (e.tool === 'ball' && (n === 3 || n === 5)) this.g.ui?.callout?.(shotName('ball', n), `${n} cars, one ball`, 'hot'); }
     if (me) { this.bar.stretch(me, k * (v.heavy ? BOOST.stretchHeavy : rival ? BOOST.stretchRival : BOOST.stretchTraffic)); this.bar.give(me, k * (v.heavy ? BOOST.wreckHeavy : rival ? BOOST.wreckRival : BOOST.wreck)); }
     this.g.events.emit('streak', { count: s, label: streakLabel(s) });
   }
@@ -390,14 +390,20 @@ class ScoreSystem implements Score, HeldSink {
     g.events.emit('toast', { text: 'REPOSSESSED', sub: got ? `Turbo and ${got}` : 'Turbo. The rest was worthless', tone: 'good' });
   }
   private onExplosion(e: EventMap['explosion']): void {
-    if (e.instigator !== PLAYER || TOOLS.has(e.kind)) return; /* the car it hits is what pays */ this.bangs = e.chain ?? 0; // the third one of a chain and those after it are called by their number, and paid like any other: a long chain is one trick, not ten
+    if (e.instigator !== PLAYER || TOOLS.has(e.kind)) return; /* the car it hits is what pays */ const H = this.g.harm as { shot?: boolean; nth?: number } | undefined, n = (this.bangs = e.chain ?? H?.nth ?? 0), R = this.row, lit = H?.shot ? PAY.weapon : 1; if (n === 1) { this.sumUp(); R.sum = 0; } if (n) { R.n = n; R.t = this.clock; }
+    if (n > 1) { // every further one pays more than the one before (LADDER), a long chain moves the multiplier at 3, 6 and 10, and it stays one line all the while
+      const p = Math.round(rung(n) * lit); R.sum += p; this.merge('boom', 'chainreaction', 'boom', 'KABOOM', 'KABOOM', p, e.pos, true); const m = LADDER.mult[n]; if (m && this.c.active) this.c.push(m * lit); return;
+    }
     if (e.kind === 'car' || e.kind === 'tanker') for (const q of this.shotDown) if (q.v.wrecked && this.clock - q.t < 9 && Math.hypot(q.v.pos.x - e.pos.x, q.v.pos.z - e.pos.z) < 3.5) return; // shot and paid already
-    this.merge('boom', 'chainreaction', 'boom', 'KABOOM', 'KABOOM', Math.min(PAY.boomMax, PAY.boom + PAY.boomPerMetre * Math.max(0, e.radius)), e.pos);
+    const p = this.merge('boom', 'chainreaction', 'boom', 'KABOOM', 'KABOOM', Math.min(PAY.boomMax, PAY.boom + PAY.boomPerMetre * Math.max(0, e.radius)), e.pos); if (n) R.sum += p;
   }
+  /** One line at the end of a chain: how many, and what they were worth together. */
+  private sumUp(): void { const R = this.row, n = R.n; R.n = 0; if (n < LADDER.say || this.g.modes?.view?.mode === 'pileup') return; this.g.ui?.callout?.(`CHAIN x${n}`, `+${R.sum.toLocaleString('en-US')}`, 'hot'); }
+  private speak(): void { if (this.row.n && this.clock - this.row.t > LADDER.over) this.sumUp(); const L = this.later; while (L.length && L[0].t <= this.clock) { const q = L.shift()!; this.g.ui?.callout?.(q.a, q.b, 'hot'); } }
   /** A house is down: a trick of its own, once per house. Half when a weapon did it. */
   private onHouse(e: EventMap['houseDown']): void {
     if (e.by !== PLAYER) return; const H = HOUSE[e.size], k = this.tool ? PAY.weapon : 1; this.run.houses++;
-    this.action('demolition', H.say, H.pay * k, { pos: { x: e.pos.x, y: e.pos.y + 3, z: e.pos.z } }); if (this.car) this.bar.give(this.car, H.boost * k); if (this.g.modes?.view?.mode !== 'pileup') this.g.ui?.callout?.(H.say, e.name, 'hot');
+    this.lastTag = -9; /* its number always flies, whatever broke a moment ago */ this.action('demolition', e.name.toUpperCase(), H.pay * k, { pos: { x: e.pos.x, y: e.pos.y + 3, z: e.pos.z } }); if (this.car) this.bar.give(this.car, H.boost * k); if (this.g.modes?.view?.mode !== 'pileup') this.later.push({ t: this.clock + HOUSE_SAID, a: H.say, b: e.name });
   }
   private onFired(e: EventMap['setPieceFired']): void {
     if (e.by !== PLAYER) return;

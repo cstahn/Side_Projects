@@ -1,5 +1,5 @@
 /**
- * Small solid bits that tumble and bounce: glass, splinters, sheet metal, plastic, carbon, paper, leaves, confetti, fruit, rubble. ONE draw call, six triangles each.
+ * Small solid bits that tumble and bounce: glass (crumbs, and long splinters of panes), splinters, sheet metal, plastic, carbon, paper, leaves, confetti, fruit, rubble. ONE draw call, six triangles each.
  * Six triangles are enough for a real block: seen from anywhere it shows three sides, so the vertex shader folds the fan of eight corners round the corner that is nearest to the eye.
  * Sheet metal is a crumpled fan: painted on one side, primer and bare steel on the other. Everything mirrors the street that is really there (uEnv).
  */
@@ -21,10 +21,10 @@ const VERT = /* glsl */`
     vQ=d; vec4 c0=viewMatrix*vec4(iP.xyz,1.); float mn=-c0.z*.0015; float s=max(min(iP.w,-c0.z*.046),mn)*smoothstep(.9,2.8,-c0.z); /* nothing may cover the lens, and no loose piece is ever larger than a twelfth of the picture */ vec3 w;
     if(k==${C.FRUIT}){ vec3 rt=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]), up=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]); w=iP.xyz+(rt*d.x+up*d.y)*s; vN=vec3(0.); }
     else if(k==${C.GLASS}||k==${C.SPLINTER}||k==${C.RUBBLE}||k==${C.PLASTIC}||k==${C.CARBON}){
-      vec3 h=vec3(1.,.8+.3*h1(2.),.55+.4*h1(3.)); float bad=.10; if(k==${C.SPLINTER}){ h=vec3(.09+.05*h1(2.),1.,.05+.04*h1(3.)); bad=.35; } else if(k==${C.RUBBLE}){ h=vec3(.75,.55+.35*h1(2.),.35+.35*h1(3.)); bad=.62; } else if(k==${C.PLASTIC}){ h=vec3(.45+.3*h1(2.),.95,.045); bad=.55; } else if(k==${C.CARBON}){ h=vec3(.55+.35*h1(2.),.95,.022); bad=.5; }
+      vec3 h=vec3(1.,.8+.3*h1(2.),.55+.4*h1(3.)); float bad=.10; bool flat_=k==${C.PLASTIC}||k==${C.CARBON}||(k==${C.GLASS}&&iS>1.); if(k==${C.GLASS}&&iS>1.){ h=vec3(.34+.45*h1(2.),1.,.022); bad=.62; } /* a long splinter of a pane */ if(k==${C.SPLINTER}){ h=vec3(.09+.05*h1(2.),1.,.05+.04*h1(3.)); bad=.35; } else if(k==${C.RUBBLE}){ h=vec3(.75,.55+.35*h1(2.),.35+.35*h1(3.)); bad=.62; } else if(k==${C.PLASTIC}){ h=vec3(.45+.3*h1(2.),.95,.045); bad=.55; } else if(k==${C.CARBON}){ h=vec3(.55+.35*h1(2.),.95,.022); bad=.5; }
       vec3 X=rot(vec3(1.,0.,0.),iR.xyz,iR.w), Y=rot(vec3(0.,1.,0.),iR.xyz,iR.w), Z=rot(vec3(0.,0.,1.),iR.xyz,iR.w), V=cameraPosition-iP.xyz, S=vec3(dot(V,X)<0.?-1.:1.,dot(V,Y)<0.?-1.:1.,dot(V,Z)<0.?-1.:1.);
       vec3 q=n0==0?vec3(1.):n0==1||n0==7?vec3(1.,-1.,1.):n0==2?vec3(1.,-1.,-1.):n0==3?vec3(1.,1.,-1.):n0==4?vec3(-1.,1.,-1.):n0==5?vec3(-1.,1.,1.):vec3(-1.,-1.,1.); q*=S;
-      float c=q.x*1.7+q.y*3.1+q.z*5.3; /* every corner has its own small error, whichever side it is seen from */ if(k==${C.PLASTIC}||k==${C.CARBON}) c=q.x*1.7+q.y*3.1; p=q*h*(1.-bad*vec3(h1(c+20.),h1(c+31.),k==${C.PLASTIC}||k==${C.CARBON}?0.:h1(c+47.))); if(k==${C.PLASTIC}) p.z+=(p.y*p.y-.4)*.30*(iS*2.-1.);
+      float c=q.x*1.7+q.y*3.1+q.z*5.3; /* every corner has its own small error, whichever side it is seen from */ if(flat_) c=q.x*1.7+q.y*3.1; p=q*h*(1.-bad*vec3(h1(c+20.),h1(c+31.),flat_?0.:h1(c+47.))); if(k==${C.PLASTIC}) p.z+=(p.y*p.y-.4)*.30*(iS*2.-1.);
       vP=p*iP.w; w=iP.xyz+(X*p.x+Y*p.y+Z*p.z)*s; vN=n0<=1?X*S.x:n0<4?X*S.x:n0<6?Y*S.y:Z*S.z; vFN.xyz=vN; /* the last corner of a triangle gives it its side */ }
     else if(k==${C.WHEEL}||k==${C.DRUM}){ /* a cylinder: its outline is that of both ends, so every corner slides to the end that stands out further there */
       vec3 X=rot(vec3(1.,0.,0.),iR.xyz,iR.w), Y=rot(vec3(0.,1.,0.),iR.xyz,iR.w), A=rot(vec3(0.,0.,1.),iR.xyz,iR.w), V=normalize(cameraPosition-iP.xyz), e=X*d.x+Y*d.y, o=cross(V,Y*d.x-X*d.y); if(dot(o,e)<0.) o=-o; float end=dot(o,A)>0.?1.:-1., on=dot(V,A);
@@ -74,7 +74,7 @@ export class Chips {
   /** r, g, b are linear. */
   add(kind: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, r: number, g: number, b: number, life: number, floor: number): void {
     let i = this.cur; const n = this.cap; for (let k = 0; k < 24 && this.max[i] > 0; k++) i = i + 1 === n ? 0 : i + 1; for (let k = 0; k < 24 && this.max[i] > 0 && this.kind[i] >= C.WHEEL; k++) i = i + 1 === n ? 0 : i + 1; this.cur = i + 1 === n ? 0 : i + 1; if (i >= this.top) this.top = i + 1; if (this.max[i] <= 0) this.live++;
-    this.kind[i] = kind; this.rest[i] = 0; this.px[i] = x; this.py[i] = y; this.pz[i] = z; this.vx[i] = vx; this.vy[i] = vy; this.vz[i] = vz; this.t[i] = 0; this.max[i] = life; this.sz[i] = size; this.sd[i] = Math.random(); this.fl[i] = floor; this.an[i] = Math.random() * 6.28; this.sp[i] = MOVE[kind][4] * Math.min(1.4, Math.max(.3, .13 / size)) /* big pieces turn slowly */ * (.4 + Math.random()) * (Math.random() < .5 ? -1 : 1);
+    this.kind[i] = kind; this.rest[i] = 0; this.px[i] = x; this.py[i] = y; this.pz[i] = z; this.vx[i] = vx; this.vy[i] = vy; this.vz[i] = vz; this.t[i] = 0; this.max[i] = life; this.sz[i] = size; this.sd[i] = Math.random() * .999 + (kind === C.GLASS && size > .04 ? 1 : 0) /* over 1 = a splinter of a pane, not a crumb */; this.fl[i] = floor; this.an[i] = Math.random() * 6.28; this.sp[i] = MOVE[kind][4] * Math.min(1.4, Math.max(.3, .13 / size)) /* big pieces turn slowly */ * (.4 + Math.random()) * (Math.random() < .5 ? -1 : 1);
     const o = i * 3; this.col[o] = r; this.col[o + 1] = g; this.col[o + 2] = b; let a = Math.random() * 2 - 1, c = Math.random() * 2 - 1, d = Math.random() * 2 - 1; const l = Math.hypot(a, c, d) || 1; a /= l; c /= l; d /= l; this.axs[o] = a; this.axs[o + 1] = c; this.axs[o + 2] = d;
   }
   clear(): void { this.max.fill(0); this.live = 0; this.top = 0; this.cur = 0; this.g.instanceCount = 0; this.mesh.visible = false; }
@@ -87,7 +87,7 @@ export class Chips {
       const fl = light ? Math.sin(time * 5 + this.sd[i] * 40) * m[3] : 0; this.px[i] += (this.vx[i] + fl) * dt; this.pz[i] += (this.vz[i] + fl * .6) * dt; this.py[i] += this.vy[i] * dt; this.an[i] += this.sp[i] * dt;
       if (this.py[i] < this.fl[i] + (this.kind[i] >= C.WHEEL ? this.sz[i] * .4 : .02) && this.vy[i] < 0) {
         const real = this.ground(this.px[i], this.pz[i]); this.fl[i] = real; const lie = this.kind[i] >= C.WHEEL ? this.sz[i] * (this.kind[i] === C.PANEL ? .12 : .36) : .02;
-        if (this.py[i] < real + lie) { this.py[i] = real + lie; if (-this.vy[i] * m[2] < 1.0) { this.rest[i] = 1; this.vx[i] = this.vz[i] = 0; const o = i * 3; this.axs[o] = 1; this.axs[o + 1] = 0; this.axs[o + 2] = 0; this.an[i] = Math.PI / 2 + (this.sd[i] - .5) * .5; } else { this.vy[i] *= -m[2]; this.vx[i] = this.vx[i] * .66 + (Math.random() - .5) * 1.4; this.vz[i] = this.vz[i] * .66 + (Math.random() - .5) * 1.4; this.sp[i] *= .7; } }
+        if (this.py[i] < real + lie) { this.py[i] = real + lie; if (-this.vy[i] * m[2] < 1.0) { this.rest[i] = 1; this.vx[i] = this.vz[i] = 0; const o = i * 3; this.axs[o] = 1; this.axs[o + 1] = 0; this.axs[o + 2] = 0; this.an[i] = Math.PI / 2 + (this.sd[i] % 1 - .5) * .5; } else { this.vy[i] *= -m[2]; this.vx[i] = this.vx[i] * .66 + (Math.random() - .5) * 1.4; this.vz[i] = this.vz[i] * .66 + (Math.random() - .5) * 1.4; this.sp[i] *= .7; } }
       }
     }
     this.live = live; this.top = top;

@@ -5,7 +5,7 @@ import type { Game, RunResult } from '../src/core/contracts';
 import { Club, CLUB_PAINTS, clubOf, clubPaints, clubPlates, ORDERS, orders, swapOrder } from '../src/tasks/club';
 import { CARS, deal, EVENTS as MENU, levelAt } from '../src/tasks/economy';
 import { asEvent, DOWNTOWN } from '../src/modes/races';
-import { after, crashAgain, Mark, nextStep, shop, station } from '../src/ui/next';
+import { after, crashAgain, crashNear, Mark, nextStep, shop, station } from '../src/ui/next';
 import { explain } from '../src/ui/words';
 
 beforeEach(() => deal(MENU.filter((e) => e.mode === 'race')));
@@ -74,7 +74,9 @@ describe('what now', () => {
     expect(nextStep(g, result({ unlocked: ['NEW EVENT: OVERDUE PAYMENT'] }), m)).toMatchObject({ kind: 'new', event: 'race-tow' }); d.events['race-tow'] = { stars: 1, best: 1 }; expect(nextStep(g, null, m).kind).toBe('level');
     const k = game('rush'), M = new Mark(); k.d.was = 9; k.d.stats.runs = 20; k.d.level = 5; k.d.notoriety = levelAt(5) + 10; k.d.owned.push('pico'); k.d.tally.traffic = 50; expect(nextStep(k.g, null, M).line).toBe('10 more wrecks: Tusk is yours'); k.d.tally.traffic = 55; k.d.events.rush = { stars: 1, best: 1 }; expect(nextStep(k.g, null, M).line, 'the same goal with the numbers of today').toBe('5 more wrecks: Tusk is yours'); k.d.owned.push('tusk'); expect(nextStep(k.g, null, M).about).not.toBe('car tusk');
   });
-  test('the bill of a crash: RETRY twice in a row while the gold is open, then the next site', () => { expect([0, 1, 2, 3].map((n) => crashAgain({ medal: 1 }, n))).toEqual([true, true, false, false]); expect(crashAgain({ medal: 3 }, 0)).toBe(false); expect(crashAgain({ medal: 1, won: 3 }, 0)).toBe(false); });
+  test('the bill of a crash: RETRY twice in a row while the gold is open, then the next site', () => { expect([0, 1, 2, 3].map((n) => crashAgain({ medal: 1 }, n))).toEqual([true, true, false, false]); expect(crashAgain({ medal: 3 }, 0)).toBe(false); expect(crashAgain({ medal: 1, won: 3 }, 0)).toBe(false);
+    const M = [75e6, 180e6, 380e6], C = { medal: 1, won: 1, bill: 178_272_310, medals: M }; expect(crashNear(C), 'close to silver').toBe(true); expect(crashAgain(C, 5), 'as often as they like while it is close').toBe(true); expect(crashNear({ ...C, bill: 90e6 })).toBe(false); expect(crashNear({ ...C, won: 2 }), 'silver was won before: now gold is what is open').toBe(false); expect(crashNear({ ...C, medal: 2, bill: 300e6 })).toBe(true); expect(crashNear({ ...C, won: 3, bill: 379e6 })).toBe(false); expect(crashNear({ medal: 0, bill: 60e6, medals: M })).toBe(true);
+  });
   test('what the scrap is good for: the cheapest step of the tuning, else a paint, else nothing', () => { const { d } = game(); d.scrap = 10; expect(shop(d)).toBeNull(); d.scrap = 150; expect(shop(d)).toMatchObject({ tab: 'tune', button: 'Engine' }); d.upgrades.rivet = { engine: 1, armour: 0, nitro: 0 }; expect(shop(d)!.button).toBe('Armour'); d.scrap = 100; expect(shop(d)).toMatchObject({ tab: 'a' }); });
   test('nearly: it says by how much', () => {
     const S = [{ id: 2, place: 1, gap: 0, you: false, score: 0 }, { id: 1, place: 2, gap: 0.8, you: true, score: 0 }], { g, d } = game('race-glass', S), m = new Mark(); d.was = 5; d.stats.runs = 20; m.take(g); expect(after(g, result({ place: 2, stars: 2 }), m).big).toMatchObject({ kind: 'retry', line: '0.8 s from the win', event: 'race-glass' }); (S[1] as { gap: number }).gap = 9; expect(after(g, result({ place: 2 }), m).big.line).not.toMatch(/from the win/);

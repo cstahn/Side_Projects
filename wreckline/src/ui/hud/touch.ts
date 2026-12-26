@@ -109,7 +109,7 @@ export class Touch {
     if (s.steering === 'tilt') { this.tilt.check(); if (this.tilt.state === 'on') { const v = this.tilt.value(s.tiltSense); this.send(v); this.put(this.homeX, this.homeY, v); } }
     // GAS is useless in a wreck, so the button becomes the thing you need
     const V = this.g.modes.view, C = V.crash, R = V.race, w: typeof this.swap = C?.phase === 'crash' ? 'detonate' : !P.wrecked ? 'none' : V.mode === 'pileup' && !C ? 'detonate' : C ? 'none' : P.wreckTime > 0.5 ? 'reset' : 'none', b = this.pads.gas; this.rest(dt, V.phase !== 'play' || P.wrecked || (!!C && C.phase !== 'cruise'));
-    const armed = this.fire.update(this.g, dt) && !P.wrecked && (!C || C.phase === 'cruise') && V.phase !== 'intro'; /* a duel with nothing in the pocket has no FIRE */ this.fireGone.set(!armed); T.show('fire', armed); if (T.gasOn && !P.wrecked && V.phase === 'play') this.gassed += dt;
+    const armed = this.fire.update(this.g) && !P.wrecked && (!C || C.phase === 'cruise') && V.phase !== 'intro'; /* a duel with nothing in the pocket has no FIRE */ this.fireGone.set(!armed); T.show('fire', armed); if (T.gasOn && !P.wrecked && V.phase === 'play') this.gassed += dt;
     if (w !== this.swap) {
       this.swap = w; this.count = ''; b.root.classList.remove('is-detonate', 'is-reset', 'wait'); this.more.textContent = ''; if (w !== 'none') b.root.classList.add('is-' + w); this.face_(); T.show('brake', w !== 'detonate'); T.change(w !== 'none');
       const d = this.pads.drift, slow = !!C && w === 'detonate'; this.pads.brake.root.classList.toggle('gone', w === 'detonate'); d.lbl.textContent = slow ? 'Slow' : 'Drift'; d.root.querySelector('.ic')!.replaceWith(icon(slow ? 'clock' : 'drift'));   // time bends while the wreck flies

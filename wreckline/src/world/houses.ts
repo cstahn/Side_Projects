@@ -9,7 +9,7 @@
  *   2 coming down   1.6 seconds: a groan, then the side that was hit goes first and the rest follows. Falling parts have no collisions with cars at all
  *   3 ruin      a low heap one drives over. It rises out of the ground slowly, so that a car that stands there is lifted and not thrown
  *
- * How badly a house is hurt = share of its carriers that are gone + shock (the hardest hit, measured against `tough` of its kind). From half on it comes down; a second hit or a blast finishes any wounded house.
+ * How badly a house is hurt = share of its carriers that are gone + shock (the hardest hit, measured against `tough` of its kind). From half on it comes down; a second hit, a blast or the third knock by the player finishes any wounded house.
  * Rivals and traffic break walls, but only the player, a weapon or a chain of bangs brings a house down.
  */
 import type RAPIER from '@dimforge/rapier3d-compat';
@@ -24,16 +24,18 @@ import { DOWN, type PartKeeper, type Props } from './props';
 
 export const RULES = {
   /** From here on it comes down. */ falls: .5, /** Shock per hit speed over `tough`, and the most one car can do. */ shock: .22, shockMax: .45, /** What a blast adds, from this power on, this near, metres. */ blast: .25, power: 10, reach: 6,
-  /** Another hit after so many seconds is a second hit, not the back wall of the first. */ again: 1.1, /** The most speed one house may cost a car in one go. */ toll: .22,
+  /** Another hit after so many seconds is a second hit, not the back wall of the first. */ again: 1.1, /** Three knocks by the player (so many seconds apart: a front wall and a back wall in one go are two), however soft, or so many pieces of wall in all, and it comes down: nobody may hit a house three times and see it stand. */ thrice: 3, apart: .3, pieces: 5, /** The most speed one house may cost a car in one go. */ toll: .22,
   /** Seconds: the first wall goes, the last one, the ruin is there, all is quiet. After a blast there is no car to wait for. */ first: .45, blastFirst: .2, last: 1.2, ruin: .95, quiet: 1.45,
   /** Boxes for single walls, ruins that are solid, real bodies per house. */ boxes: 96, hulls: 24, real: 8,
   /** Free roam: a ruin so old, seconds, and so far away, metres, is rebuilt when nobody looks. */ old: 240, far: 350, /** Slow motion at most once in so many seconds. */ rest: 12,
+  /** Who drives through at speed (m/s) is out again in half a second: then everything begins so many seconds sooner, while they can still see it. */ quick: 14, sooner: .3,
+  /** Let the player see it: how much slower, seconds, seconds back; a shot counts up to so many metres; small ones only when another one fell so many seconds before. */ watch: { scale: .5, secs: 1.2, ease: .5, near: 40, also: 2.5 },
 } as const;
 /** Height of a ruin for wheels, and how far in its edge slopes: 9 degrees, a hop and no ramp. */ const HEAP = .4, EDGE = 2.4;
 
 interface Part { i: number; s: string; role: Role; x: number; y: number; z: number; h: number; k: number; hx: number; hy: number; hz: number; up: boolean; on: number[]; kids: number[]; /** The leaning roof that takes its place. */ sag: number; box: number; /** Weight among the carriers. */ w: number }
 /** At rest a house is no more than its line in `list` and the numbers of its props, `from` up to `to`. What carries what is worked out when it is hit (open) and forgotten when it stands again: a hundred houses with every part on a list of its own would be megabytes. */
-export interface House { info: HouseInfo; r: Recipe; from: number; to: number; parts: Part[]; late: number[]; ruin: number; floor: number; cos: number; sin: number; boxes: RAPIER.Collider[]; hull: RAPIER.Collider | null; rise: number; shock: number; last: number; by: ActorId; t: number; since: number; queue: { t: number; k: number }[]; real: number; /** Which way it was hit, in its own frame. */ dx: number; dz: number; heap: boolean; toll: Map<ActorId, { t: number; spent: number }>; sum: number; dust: number }
+export interface House { info: HouseInfo; r: Recipe; from: number; to: number; parts: Part[]; late: number[]; ruin: number; floor: number; cos: number; sin: number; boxes: RAPIER.Collider[]; hull: RAPIER.Collider | null; rise: number; shock: number; last: number; by: ActorId; t: number; since: number; queue: { t: number; k: number }[]; real: number; /** Which way it was hit, in its own frame. */ dx: number; dz: number; heap: boolean; /** Pieces of wall that the player has knocked out, and in how many goes. */ pieces: number; knocks: number; toll: Map<ActorId, { t: number; spent: number }>; sum: number; dust: number }
 const Q = { x: 0, y: 0, z: 0, w: 1 }, P = v3(), WALL: ColliderRef = { kind: 'world', surface: 'wall' }, STONE: ColliderRef = { kind: 'world', surface: 'concrete' };
 const TINT = { brick: 0xa8958a, wood: 0x9c8f7a, metal: 0x9a9a98, glass: 0xa9b0ae } as const, SOUND = { brick: 'bricks', wood: 'timber', metal: 'sheet', glass: 'glass_big' } as const, BIG = { S: .6, M: 1, L: 1.35, XL: 1.6 } as const;
 const NONE: never[] = [];
@@ -59,7 +61,7 @@ export class Houses implements IHouses, PartKeeper {
     let y = s.y ?? -1e9; if (s.y === undefined) for (const a of [-1, 0, 1]) for (const c of [-1, 0, 1]) { const [x, z] = at(a * hx, c * hz); y = Math.max(y, ground(x, z)); }
     const P0 = this.props, late = (S: { role: Role }): boolean => S.role === 'ruin' || S.role === 'sag' || (S.role === 'in' && !r.open), from = P0.total;
     each(s.kind, name, (p, shape) => { const [x, z] = at(p.x, p.z), i = P0.add('h_' + shape, v3(x, y + p.y, z), s.h + p.h, p.k, look[p.c]); if (late(SHAPES[shape])) P0.veil(i); }); for (const [t, x, z, a] of r.things ?? []) { const [X, Z] = at(x, z); P0.add(t, v3(X, y + .05, Z), s.h + a); }
-    const h: House = { info: { id: n, kind: s.kind, name, pos: v3(s.x, y, s.z), size: r.size, stage: 0, hx, hz, heading: s.h }, r, from, to: P0.total, parts: NONE, late: NONE, ruin: -1, floor: -1, cos, sin, boxes: [], hull: null, rise: 0, shock: 0, last: -99, by: 0, t: 0, since: 0, queue: [], real: 0, dx: 0, dz: 1, heap: false, toll: new Map(), sum: 0, dust: 0 };
+    const h: House = { info: { id: n, kind: s.kind, name, pos: v3(s.x, y, s.z), size: r.size, stage: 0, hx, hz, heading: s.h }, r, from, to: P0.total, parts: NONE, late: NONE, ruin: -1, floor: -1, cos, sin, boxes: [], hull: null, rise: 0, shock: 0, last: -99, by: 0, t: 0, since: 0, queue: [], real: 0, dx: 0, dz: 1, heap: false, pieces: 0, knocks: 0, toll: new Map(), sum: 0, dust: 0 };
     const ph = this.g.physics, R = ph.R; for (const [x, z, a, c, H] of r.solid ?? [[0, 0, hx - .04, hz - .04, r.k * 3] as const]) { const [X, Z] = at(x, z), c0 = ph.world.createCollider(R.ColliderDesc.cuboid(a, H / 2, c).setTranslation(X, y + H / 2, Z).setRotation(quatFromHeading(Q, s.h)).setFriction(.25).setRestitution(.05).setCollisionGroups(this.solid)); ph.tag(c0, WALL); h.boxes.push(c0); }
     if (lamps && r.lamps) { this.open(h); for (const l of r.lamps) { const [x, z] = at(l.x, l.z); let best = 0, bd = 1e9; for (const p of h.parts) if (p.role === 'wall' || p.role === 'up') { const e = Math.hypot(p.x - l.x, p.y + p.hy - l.y, p.z - l.z); if (e < bd) { bd = e; best = p.i; } } lamps.push({ ...l, x, y: y + l.y, z, prop: best }); } this.shut(h); }
     this.all.push(h); this.infos.push(h.info); return h;
@@ -98,9 +100,9 @@ export class Houses implements IHouses, PartKeeper {
   toll(i: number, v: Vehicle, share: number): number { const h = this.of(i); if (!h) return share; let t = h.toll.get(v.id); const now = this.now; if (!t) h.toll.set(v.id, (t = { t: now, spent: 0 })); if (now - t.t > 3) t.spent = 0; t.t = now; const s = Math.min(share, Math.max(0, RULES.toll - t.spent)); t.spent += s; return s; }
   /** A part has just been knocked out (props.fell). */
   broke(i: number, vel: V3, eff: number, by: ActorId, how: 'car' | 'blast' | 'shot'): void {
-    const h = this.of(i), q = h && this.open(h).parts.find((p) => p.i === i); if (!h || !q) return; if (q.role === 'hang') { q.up = false; if (!h.info.stage) this.shut(h); return; } /* only the board with the permit */ q.up = false; this.free(q); if (h.info.stage > 1) return; const now = this.now, l = Math.hypot(vel.x, vel.z), second = h.info.stage === 1 && now - h.last > RULES.again;
+    const h = this.of(i), q = h && this.open(h).parts.find((p) => p.i === i); if (!h || !q) return; if (q.role === 'hang') { q.up = false; if (!h.info.stage) this.shut(h); return; } /* only the board with the permit */ q.up = false; this.free(q); if (h.info.stage > 1) return; const now = this.now, l = Math.hypot(vel.x, vel.z), gap = now - h.last, second = h.info.stage === 1 && gap > RULES.again;
     if (l > .5 && how !== 'blast') { h.dx = (h.cos * vel.x - h.sin * vel.z) / l; h.dz = (h.sin * vel.x + h.cos * vel.z) / l; } if (!h.info.stage) this.wound(h); h.last = now; h.by = by; if (how === 'car' && q.role === 'wall') h.shock = Math.max(h.shock, clamp((eff / h.r.tough - 1) * RULES.shock, 0, RULES.shockMax));
-    this.g.events.emit('houseHit', { id: h.info.id, kind: h.info.kind, name: h.info.name, pos: v3(this.X(h, q.x, q.z), h.info.pos.y + q.y + q.hy, this.Z(h, q.x, q.z)), by, left: this.left(h) }); this.settle(h, by); this.judge(h, by, eff, second && q.role === 'wall', how !== 'car');
+    this.g.events.emit('houseHit', { id: h.info.id, kind: h.info.kind, name: h.info.name, pos: v3(this.X(h, q.x, q.z), h.info.pos.y + q.y + q.hy, this.Z(h, q.x, q.z)), by, left: this.left(h) }); this.settle(h, by); if (by === PLAYER && how !== 'blast') { h.pieces++; if (gap > RULES.apart) h.knocks++; } this.judge(h, by, eff, (second && q.role === 'wall') || (by === PLAYER && (h.knocks >= RULES.thrice || h.pieces >= RULES.pieces)), how !== 'car');
   }
   /** Share of the carriers that stand. */ private left(h: House): number { let n = 0; for (const p of h.parts) if (p.up) n += p.w; return n / (h.sum || 1); }
   private judge(h: House, by: ActorId, power: number, finish: boolean, weapon: boolean): void {
@@ -138,11 +140,19 @@ export class Houses implements IHouses, PartKeeper {
   }
   /** It comes down. weapon = nobody has to drive out of it first. */
   private down(h: House, by: ActorId, power: number, weapon: boolean): void {
-    const I = h.info; if (I.stage > 1) return; if (!I.stage) this.wound(h); I.stage = 2; h.t = 0; h.by = by; h.real = 0; h.queue.length = 0; const W = h.parts.map((q, k) => ({ q, k })).filter((e) => e.q.up && e.q.role === 'wall'), along = (q: Part): number => q.x * h.dx + q.z * h.dz; W.sort((a, b) => along(a.q) - along(b.q)); const t0 = weapon ? RULES.blastFirst : RULES.first; W.forEach((e, n) => h.queue.push({ t: t0 + ((RULES.last - t0) * n) / Math.max(1, W.length), k: e.k }));
+    const I = h.info; if (I.stage > 1) return; if (!I.stage) this.wound(h); I.stage = 2; h.by = by; h.real = 0; h.queue.length = 0; const W = h.parts.map((q, k) => ({ q, k })).filter((e) => e.q.up && e.q.role === 'wall'), along = (q: Part): number => q.x * h.dx + q.z * h.dz; W.sort((a, b) => along(a.q) - along(b.q)); const t0 = weapon ? RULES.blastFirst : RULES.first; W.forEach((e, n) => h.queue.push({ t: t0 + ((RULES.last - t0) * n) / Math.max(1, W.length), k: e.k }));
     if (!this.busy.includes(h)) this.busy.push(h); this.downs.push(DOWN + I.id); const g = this.g, m = g.modes?.view, mine = by === PLAYER; g.events.emit('houseDown', { id: I.id, kind: I.kind, name: I.name, size: I.size, pos: { ...I.pos }, power: BIG[I.size], by }); g.traffic?.panic?.(I.pos, 40);
     g.audio?.play('groan', { pos: I.pos, vol: 1, rate: I.size === 'S' ? 1.2 : I.size === 'M' ? 1 : .85 }); g.audio?.play(SOUND[h.r.stuff], { pos: I.pos, vol: 1, rate: .85 });
-    if (mine && (I.size === 'L' || I.size === 'XL') && m?.mode !== 'pileup' && !(m?.mode === 'race' && (m.left ?? 999) < 150 && (m.race?.left ?? 9) <= 1) && g.time.real - this.slowAt > RULES.rest) { this.slowAt = g.time.real; g.fx?.slowmo(.55, .45); }
+    const me = g.vehicles?.player, far = me ? Math.hypot(I.pos.x - me.pos.x, I.pos.z - me.pos.z) : 999; h.t = !weapon && me && me.speed > RULES.quick && far < 40 ? RULES.sooner : 0; if (h.t) { this.puff(h, h.dx * -I.hx * .6, 2.6, h.dz * -I.hz * .6, 2, .8); g.fx?.shake(.12 * BIG[I.size], I.pos); }
+    if (mine) this.watch(h, far, weapon);
   }
+  /** In free roam and Rush the player sees what they have done: time slows, and the camera waits for the roof (render/camera.ts, hang). In a race only the big ones take a moment, and nobody touches the camera. Goes with the switch for slow motion. */
+  private watch(h: House, far: number, weapon: boolean): void {
+    const g = this.g, m = g.modes?.view, I = h.info, big = I.size === 'L' || I.size === 'XL', W = RULES.watch, now = g.time.real, more = now - this.lastDown < W.also; this.lastDown = now; if (!g.settings?.v?.slowmo || now - this.slowAt <= RULES.rest || m?.mode === 'pileup') return;
+    if (m?.mode !== 'roam' || m.phase === 'outro') { if (big && !(m?.mode === 'race' && (m.left ?? 999) < 150 && (m.race?.left ?? 9) <= 1)) { this.slowAt = now; g.fx?.slowmo(.55, .45); } return; }
+    if ((I.size === 'S' && !more) || (weapon && far > W.near)) return; const cam = g.camera as { hang?(p: V3, r: number, h: number): boolean } | undefined, on = !!cam?.hang?.(I.pos, Math.max(I.hx, I.hz), this.top(h)); this.slowAt = now; if (on) g.fx?.slowmo(W.scale, W.secs, W.ease); else if (big) g.fx?.slowmo(.55, .45);
+  }
+  private lastDown = -99; /** Height of its roof over the floor. */ private top(h: House): number { let y = 3; for (const p of this.open(h).parts) if (p.role !== 'hang') y = Math.max(y, p.y + p.hy * 2); return Math.min(y, 8); }
   /** A wall goes: into the house as a rule, never towards the road in front of it. */
   private topple(h: House, q: Part, by: ActorId): void {
     q.up = false; this.free(q); const rng = this.g.rng, y = h.info.pos.y; let nx = -Math.sin(q.h), nz = -Math.cos(q.h); const out = nz > -.5 && rng.chance(.3) && nx * h.dx + nz * h.dz > -.2; if (!out) { nx = -nx; nz = -nz; } if (q.hx < 1) { nx = h.dx; nz = Math.max(.15, h.dz); const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l; }
@@ -184,9 +194,9 @@ export class Houses implements IHouses, PartKeeper {
 
   // ================================================================== standing up again
   /** Everything stands. Called by props.restore, and once more by the game. */
-  restore(): void { for (const h of this.all) if (h.info.stage) this.raise(h); this.busy.length = 0; this.downs.length = 0; this.slowAt = -99; }
+  restore(): void { for (const h of this.all) if (h.info.stage) this.raise(h); this.busy.length = 0; this.downs.length = 0; this.slowAt = this.lastDown = -99; }
   private raise(h: House): void {
-    for (const p of h.parts) { this.free(p); p.up = true; if (p.sag < -1) p.sag = -2 - p.sag; } for (const c of h.boxes) c.setEnabled(true); this.smooth(h); this.props.rebuild(h.from, h.to, h.late); this.shut(h); h.info.stage = 0; h.heap = false; h.shock = h.real = h.t = h.since = 0; h.last = -99; h.by = 0; h.queue.length = 0; h.toll.clear(); const d = this.downs.indexOf(DOWN + h.info.id); if (d >= 0) this.downs.splice(d, 1); const b = this.busy.indexOf(h); if (b >= 0) this.busy.splice(b, 1);
+    for (const p of h.parts) { this.free(p); p.up = true; if (p.sag < -1) p.sag = -2 - p.sag; } for (const c of h.boxes) c.setEnabled(true); this.smooth(h); this.props.rebuild(h.from, h.to, h.late); this.shut(h); h.info.stage = 0; h.heap = false; h.shock = h.real = h.t = h.since = h.knocks = h.pieces = 0; h.last = -99; h.by = 0; h.queue.length = 0; h.toll.clear(); const d = this.downs.indexOf(DOWN + h.info.id); if (d >= 0) this.downs.splice(d, 1); const b = this.busy.indexOf(h); if (b >= 0) this.busy.splice(b, 1);
   }
   /** Free roam goes on after an event: what lay in ruins still does, what had holes has them. */
   clear(list: readonly number[]): void {

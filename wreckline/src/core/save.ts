@@ -69,7 +69,8 @@ export const MIGRATIONS: Record<number, Migration> = {
   // `was`: what it had opened stays open. The new level comes from the fame, at least as high as the old one; the card about it is shown once (`rules`).
   2: (o) => { const l = int(o.level, 1, 1, 60); return l < 2 ? o : { ...o, level: l, notoriety: Math.max(int(o.notoriety, 0), 1200 + 2000 * (l - 2) + 30 * (l - 2) * (l - 3)), was: l, rules: 1 }; },
   // Version 3: the car took the corners by itself. Now the driver does, and that is slower: the others start again a good step easier, once.
-  3: (o) => (typeof o.form === 'number' && Number.isFinite(o.form) ? { ...o, form: Math.min(o.form, Math.max(0.05, o.form - 0.15)) } : o),
+  // Whoever has played before is told so on the title, once (`drives`, ui/screens/menu.ts); a save without a single run belongs to somebody new.
+  3: (o) => ({ ...o, ...(typeof o.form === 'number' && Number.isFinite(o.form) ? { form: Math.min(o.form, Math.max(0.05, o.form - 0.15)) } : {}), ...(isObj(o.stats) && int(o.stats.runs, 0) > 0 ? { drives: 1 } : {}) }),
 };
 /** Steps an old save up to `to`. Saves from a newer build are kept as they are; sanitize() then takes what it understands. */
 export function migrate(raw: any, to = SAVE_VERSION, table: Record<number, Migration> = MIGRATIONS): any {
@@ -110,7 +111,7 @@ export function sanitize(raw: unknown): SaveData {
   d.tutorial = int(raw.tutorial, 0, 0, 0x7fffffff);
   if (isObj(raw.tally)) for (const k of Object.keys(raw.tally)) if (!BAD_KEYS.has(k) && k.length < 24) d.tally[k] = int(raw.tally[k], 0);
   if (isObj(raw.goals)) for (const k of Object.keys(raw.goals)) { const v = raw.goals[k]; if (!BAD_KEYS.has(k) && Array.isArray(v)) d.goals[k] = [0, 1, 2].map((i) => num(v[i], 0)); }
-  const was = int(raw.was, 0, 0, 999); if (was) d.was = was; if (Array.isArray(raw.early)) d.early = strings(raw.early); if (int(raw.rules, 0)) d.rules = 1; if (Array.isArray(raw.words)) d.words = strings(raw.words);
+  const was = int(raw.was, 0, 0, 999); if (was) d.was = was; if (Array.isArray(raw.early)) d.early = strings(raw.early); if (int(raw.rules, 0)) d.rules = 1; if (int(raw.drives, 0)) d.drives = 1; if (Array.isArray(raw.words)) d.words = strings(raw.words);
   if (isObj(raw.club)) { const c = raw.club, have: Record<string, number> = {}; if (isObj(c.have)) for (const k of Object.keys(c.have)) if (!BAD_KEYS.has(k)) have[k] = num(c.have[k], 0); d.club = { open: strings(c.open).slice(0, 3), done: strings(c.done), have, ...(typeof c.plate === 'string' ? { plate: c.plate.slice(0, 12) } : {}) }; }
   return d;
 }
@@ -145,7 +146,7 @@ export function createSave(storage: Store | null | undefined = browserStore()): 
     touch: () => writer.touch(),
     flush: () => { writer.touch(); writer.flush(); },
     reset() {
-      for (const k of ['was', 'early', 'rules', 'words', 'club', 'gear'] as const) delete data[k]; Object.assign(data, newSave());
+      for (const k of ['was', 'early', 'rules', 'drives', 'words', 'club', 'gear'] as const) delete data[k]; Object.assign(data, newSave());
       writer.cancel(); ok = put(SAVE_KEY, JSON.stringify(data));
       try { storage?.removeItem(SAVE_KEY + '.bak'); } catch { /* nothing to remove */ }
     },
