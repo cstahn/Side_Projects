@@ -109,7 +109,7 @@ export function asEvent(d: RaceDef, over: Partial<EventDef> = {}): EventDef { co
 /** Does this race end on the pier or on the open square in front of it? There is no road to follow there. */
 /** Rain on its card: 'now' = the road is wet at the start, 'later' = it begins on the way. */
 export const rainOf = (d: Pick<RaceDef, 'weather' | 'later'>): 'now' | 'later' | undefined => { const wet = (w?: string): boolean => w === 'rain' || w === 'storm'; return wet(d.weather) ? 'now' : wet(d.later?.weather) ? 'later' : undefined; };
-export const onPier = (d: RaceDef): boolean => { const e = d.checkpoints[d.checkpoints.length - 1]; return e.z > 745 && Math.abs(e.x - 60) < 130; };
+export const onPier = (d: RaceDef): boolean => { const e = d.checkpoints[d.checkpoints.length - 1]; return e.z > 745 && Math.abs(e.x - 60) < (e.z > 775 ? 130 : 75); };
 
 /** Grids of the districts that stood too close to the first corner. The player starts in the last row and has at least 120 m from there: whoever is on the gas at GO needs a moment to find out where they are. */
 const GRID: Record<string, { x: number; y?: number; z: number; heading: number }> = {
@@ -142,8 +142,8 @@ const COURSE: Record<string, Partial<RaceDef>> = {
   },
   // rain from the first metre: the one wet race everybody meets early, on wide and well lit streets
   'glass-curtain': {
-    blurb: 'All over town to the red carpet, in pouring rain. The doors close at midnight. It is midnight.', weather: 'rain', later: undefined, traffic: 0.5,
-    checkpoints: [at('Fountain Cross', 14, 318), at('Chimney & Canal', -308, 126), at('Skyway Foot', 0, 111), at('Four Ways', 0, 0), at('Lumen West', -318, 33), at('Halogen West', -240, -109), at('Paperclip Street', 249, -246), at('Paperclip Point', 373.7, -225), at('Touchdown', 292, -14.5), at('The Doorstop', 254, 92), at('Buffer Yard', 330, 331), at('Beacon Corner', 146, 106), at('North Beacon', 144, -116), at('Northgate', 0, -272), at('The Grand Pause', -152, -268)],
+    blurb: 'All over town to the red carpet, in pouring rain. The doors close at midnight. It is midnight.', weather: 'rain', later: undefined, traffic: 0.5, start: { x: 52, y: 0, z: 292, heading: 2.14 }, /* on Fountain Avenue, straight on for 300 m: the way of everybody turns off there */
+    checkpoints: [at('Chimney & Canal', -308, 126), at('Skyway Foot', 0, 111), at('Four Ways', 0, 0), at('Lumen West', -318, 33), at('Halogen West', -240, -109), at('Paperclip Street', 249, -246), at('Paperclip Point', 373.7, -225), at('Touchdown', 292, -14.5), at('The Doorstop', 254, 92), at('Buffer Yard', 330, 331), at('Beacon Corner', 146, 106), at('North Beacon', 144, -116), at('Northgate', 0, -272), at('The Grand Pause', -152, -268)],
   },
   'hairpin-happiness': {
     blurb: 'Over the dam, round the stars, over the dam again and down to the sea. The brakes have been told.',

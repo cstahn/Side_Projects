@@ -62,7 +62,7 @@ export class Gearbox {
     }
     if (dt > 0 && !v.wrecked && v.health < 0.35) { if (this.miss > 0) { this.miss -= dt; this.load *= 0.45; this.rpm *= 0.985; } else if (Math.random() < dt * (1.5 + 8 * (0.35 - v.health))) this.miss = 0.05 + Math.random() * 0.07; }
     // sideways slip in degrees-ish: grip driving is quiet, a held drift sings, a spin screams
-    const slip = v.grounded > 0 && v.speed > 4 ? clamp01((Math.abs(v.latSpeed) - 1.6) / 9) : 0, on = !back && !v.wrecked && v.grounded > 1 ? clamp01(v.input.brake) : 0, lock = smooth(0.5, 0.95, on) * smooth(6, 14, fwd) * 0.44; // BRAKE comes on softly (core/pedals.ts), so the tyres begin to sing by and by and not at once
+    const slip = v.grounded > 0 && v.speed > 4 ? clamp01((Math.abs(v.latSpeed) - 1.6) / 9) : 0, on = !back && !v.wrecked && v.grounded > 1 ? clamp01(v.input.brake) : 0, lock = smooth(0.45, 0.65, on) * smooth(6, 14, fwd) * 0.44; // BRAKE comes on softly (core/pedals.ts), so the tyres begin to sing by and by and not at once
     s.rpm = this.rpm; s.load = this.load; s.gear = back ? -1 : this.gear; s.speed = v.speed; s.boost = this.boost; s.skid = v.wrecked ? slip * 0.6 : Math.max(slip, lock, v.drifting ? 0.45 : 0, this.launch > 0.8 && want > 0.8 && fwd > 1 && k < 0.05 ? 0.5 : 0);
     s.coast = want < 0.1 && !back && !v.wrecked; s.brake = damp(s.brake ?? 0, on * smooth(1.5, 9, fwd), on > (s.brake ?? 0) ? 9 : 14, Math.max(0, dt)); s.scrape = scrape; s.air = air; s.wet = wet;
     return s;

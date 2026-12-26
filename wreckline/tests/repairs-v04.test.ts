@@ -6,7 +6,7 @@ import { v3 } from '../src/core/math';
 import { createSave } from '../src/core/save';
 import { payNote, RUN } from '../src/core/lastrun';
 import type { Vehicle } from '../src/core/types';
-import { Arena } from '../src/modes/arena';
+import { Arena, PAY } from '../src/modes/arena';
 import { Modes } from '../src/modes/modes';
 import { TUNE } from '../src/powerups/defs';
 import type { GrandFinale } from '../src/powerups/effects/finale';
@@ -72,7 +72,7 @@ describe('what a shot counts', () => {
   });
   test('the arena and ROAD BOSS as well', () => {
     const f = fake() as any, g = f.g, him = car(2, 'rival', 'rivet'), lorry = car(9, 'traffic', 'mixer'); f.add(him); f.add(lorry); const m = { g, live: true, event: { mode: 'arena' }, view: { phase: 'play' }, say: () => true }, A = new Arena(m as never) as any, F = (v: Vehicle, you: boolean) => { const q = { id: v.id, name: '', color: 0, v, score: 0, wrecks: 0, downs: 0, row: 0, rowT: 0, you, downT: 0, calm: 0, place_: 1 }; A.byId.set(v.id, q); return q; }, me = (A.me = F(f.me, true)); F(him, false);
-    const pays = (victim: Vehicle, cause: string): number => { me.score = me.row = me.rowT = 0; g.events.emit('wreck', { victim, by: 1, cause, force: 1.4, pos: victim.pos }); return me.score; }; for (const v of [him, lorry]) { const ram = pays(v, 'ram'); expect(ram).toBeGreaterThan(100); expect(pays(v, 'weapon')).toBeCloseTo(ram / 2, 0); }
+    const pays = (victim: Vehicle, cause: string): number => { me.score = me.row = me.rowT = 0; g.events.emit('wreck', { victim, by: 1, cause, force: 1.4, pos: victim.pos }); return me.score; }; for (const v of [him, lorry]) { const ram = pays(v, 'ram'); expect(ram).toBeGreaterThan(100); expect(pays(v, 'weapon')).toBeCloseTo(ram * PAY.shot, 0); }
     const B = Object.create(RoadBoss.prototype); B.k = { g }; const bill = (cause: string): number => { B.bill = B.off = 0; B.wreck({ victim: lorry, by: 1, cause, force: 1.4, pos: lorry.pos }); return B.bill; }; expect(bill('ram')).toBeGreaterThan(0); expect(bill('weapon')).toBeCloseTo(bill('ram') / 2); const thing = (tool: string): number => { g.harm = { tool }; B.bill = 0; B.smash({ type: 'bin', value: 100, force: 1, instigator: 1 }); return B.bill; }; expect(thing('')).toBe(100); expect(thing('ball')).toBe(50);
   });
 });

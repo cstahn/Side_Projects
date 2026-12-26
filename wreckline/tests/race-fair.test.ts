@@ -1,6 +1,7 @@
 /** FAIR IN A RACE: how the others look at the player who is far behind or far in front, three safe seconds after coming back, TURN ROUND when that is the shorter way, the loud button, and the ring of a crash site that waits. */
 import { describe, expect, test } from 'vitest';
 import { headingOf, wrapPi } from '../src/core/math';
+import { Arena, PAY } from '../src/modes/arena';
 import { bandOf, HONEST } from '../src/modes/form';
 import { BAND } from '../src/rivals/rivals';
 import type { Car } from '../src/vehicle/sim';
@@ -46,6 +47,11 @@ describe('the wrong way', () => {
     } expect(bad).toEqual([]); expect(loud).toBeGreaterThanOrEqual(tries - 1);
   }, SLOW);
 });
+test('the arena: a ram into the one on the needle pays more, tail first more still, and a shot pays less and is no part of a row', async () => {
+  const r = await rig(8); r.start('arena', 'arena'); r.until(() => r.modes.view.phase === 'play', 14); const A = (r.modes as any).rules.arena as any, p = me(r), him = A.fighters[1], hit = (): number => { const s = A.me.score; r.g.events.emit('impact', { a: p, b: him.v, point: him.v.pos, normal: { x: 0, y: 0, z: 1 }, speed: 20, force: 1, instigator: 1 }); return A.me.score - s; }, roll = (k: number): void => { p.preVel.x = p.fwd.x * k; p.preVel.y = 0; p.preVel.z = p.fwd.z * k; };
+  expect(A).toBeInstanceOf(Arena); A.foe = null; roll(20); expect(hit()).toBe(PAY.damage); A.foe = him; expect(hit()).toBe(Math.round(PAY.damage * PAY.marked)); roll(-12); expect(hit()).toBe(Math.round(PAY.damage * PAY.marked * PAY.tail));
+  A.foe = null; roll(20); const wreck = (i: number, cause: string): number => { const f = A.fighters[i], s = A.me.score; f.v.wrecked = false; r.g.events.emit('wreck', { victim: f.v, by: 1, cause: cause as never, force: 1, pos: f.v.pos }); return A.me.score - s; }; const ram = wreck(1, 'ram'), row = A.me.row; expect(row).toBe(1); const shot = wreck(1, 'weapon'); expect(shot / ram).toBeCloseTo(PAY.shot, 1); expect(A.me.row).toBe(row); expect(wreck(1, 'ram') / ram).toBeCloseTo(1 + PAY.rowStep, 1); r.menu();
+}, SLOW);
 test('START at the ring of a crash site stays while the player brakes, rolls out and stands near it, and goes four seconds after driving off on the gas', async () => {
   const r = await rig(7), roam = r.modes.roam as any, p = me(r); r.g.settings.v.autoDrive = false; r.start('roam', 'free'); (r.rivals as any).visitors = 0; r.g.rivals.clear(); r.g.traffic.density = 0; r.g.save.d.level = 9; r.until(() => r.modes.view.timeUsed > 1, 4); const { allSites } = await import('../src/modes/crash/list'), s = allSites().find((q) => q.id === 'four-way')!, A = s.ring;
   let throttle = 0; r.drive(() => { r.input.override = { steer: 0, throttle, brake: 0, drift: false, boost: false, pitch: 0 }; }); const put = (d: number, speed: number): void => { r.g.vehicles.place(p, { x: A.x, y: A.y ?? 0, z: A.z - d }, 0, speed, false); r.frame(2); }; put(0, 0); r.until(() => r.modes.offer?.kind === 'crash', 3); expect(r.modes.offer?.id).toBe(s.id); expect(roam.ringX).toBe(A.x);

@@ -180,7 +180,7 @@ export class Way {
   plan(v: Vehicle, why: string, straight = false, /** No sensible way round: the way begins the other way, and the car has to turn. */ flip = false): boolean {
     if (this.plain && this.at && MISSED.has(why)) for (const c of this.cuts) if (Math.abs(c.s0 - this.at.s) < 70) this.sour.add(c.cut); // it did not get into that alley: next time another way, when there is one
     const t0 = performance.now(), N = this.race.nav, h = facing(v, 7) + (flip ? Math.PI : 0), t = (straight ? put(N, v.pos, h) : null) ?? this.foot?.(v, h) ?? N.snap(v.pos, h, 70) ?? N.snap(v.pos, h, 230), s = t && this.plain ? half(N, t, v.pos, h) : t; this.cool = this.plain ? 0.45 : 1.1; this.backT = 0; this.why = why; this.plans++; if (this.race.scramble && this.order.length && !this.entry.finished) this.entry.next = this.order[0]; if (!s || !this.order.length) return false;
-    const roll = this.plain ? Math.max(0, v.vel.x * v.fwd.x + v.vel.z * v.fwd.z) : v.speed /* sliding backwards out of a crash is not being fast */, sp = straight || flip ? Infinity : roll; let r = this.plain ? timely(N, s, this.aimed(s, 0, sp), this.taste, sp, this.sour) : this.leg(s, 0, sp);
+    const roll = this.plain ? Math.max(0, v.vel.x * v.fwd.x + v.vel.z * v.fwd.z) : v.speed /* sliding backwards out of a crash is not being fast */, sp = straight || flip ? Infinity : roll; let r = this.plain ? timely(N, s, this.aimed(s, 0, sp), this.taste, sp, this.sour, true) : this.leg(s, 0, sp);
     if (this.plain && !straight && !flip) { /* the wrong way round on its own half of a divided road: there it can turn on the spot, too, and need not look for the next gap */ const o = N.snap(v.pos, undefined, 9, true), e = o && N.edges[o.edge]; if (o && e!.split && Math.abs(o.side) < e!.half + 1 && Math.cos(N.headingAt(e!, o.s) - h) < -0.3) { const q = guided(N, o, this.aimed(o, 0, Infinity), this.taste, Infinity, this.sour); if (q && (!r || q.len + detour(roll) < r.len)) r = q; } } if (!r) return false; this.flip = r.edges[0] !== s.edge; this.roads = r.edges; const away = s.dist > N.edges[s.edge].half + 6; this.head = away ? { ...v.pos } : null; this.s0 = away ? Math.min(N.edges[r.edges[0]].len - 4, r.s0 + s.dist * 0.7) : Math.max(0, r.s0 - 16); this.s1 = r.s1; this.tail = r.tail; this.open = !r.tail; this.marks = [{ cp: this.order[0], s: 0 }];
     this.further(); if (this.plain) this.further(); this.build(); this.at ??= newWhere(this.strip!); this.at.strip = this.strip!; this.at.s = RULE.scan(this.strip!, v.pos.x, v.pos.z, 0, Math.min(90, this.strip!.len)).s; this.at.offT = 0; this.at.off = false; this.ms = performance.now() - t0; return true;
   }
@@ -250,17 +250,17 @@ export function guided(N: Nav, s: Spot, goal: Goal, taste: Taste, speed: number,
 /** Metres on a route to the first corner of more than 35 degrees at a crossing. */
 function firstTurn(N: Nav, r: Route): number { const E = N.edges; let d = E[r.edges[0]].len - r.s0; for (let i = 1; i < r.edges.length; i++) { const a = E[r.edges[i - 1]], b = E[r.edges[i]]; if (Math.abs(wrapPi(b.h0 - a.h1)) > 0.61) return d - 16; d += b.len; } return Infinity; }
 const alleys = (N: Nav, r: Route): boolean => r.edges.some((e) => !!N.edges[e].cut);
-/** Metres a way ahead may be longer before the arrow says TURN ROUND instead: about what braking, turning on the spot and getting going again costs in time. For a car that has just been turned round by a crash that is next to nothing, and a block of
+/** Metres a way ahead may be longer before the arrow says TURN ROUND instead. In a race: about what braking, turning on the spot and getting going again costs in time. For a car that has just been turned round by a crash that is next to nothing, and a block of
  * 500 m would be ten seconds (the checkpoint lay 81 m away, and the sign sent it off to the other side). */
-const detour = (speed: number): number => (speed < 14 ? 130 : speed < 22 ? 280 : 500);
+const detour = (speed: number, race = true): number => (!race ? (speed < 4 ? 250 : 500) : speed < 14 ? 130 : speed < 22 ? 280 : 500);
 /**
  * A new way for a car that is moving. An order has to come 3.5 seconds before the corner, or 150 m: whatever comes sooner is not asked for any more, the way
  * goes straight on and takes the next one. And nobody is sent back while the way ahead is not much longer.
  */
-export function timely(N: Nav, s: Spot, goal: Goal, taste: Taste, speed: number, sour?: ReadonlySet<Cut>): Route | null {
+export function timely(N: Nav, s: Spot, goal: Goal, taste: Taste, speed: number, sour?: ReadonlySet<Cut>, race = false): Route | null {
   const r = guided(N, s, goal, taste, speed, sour); if (!r || speed === Infinity) return r; const back = r.edges[0] !== s.edge, notice = speed < 3 ? 0 : speed < 9 ? 28 : clamp(speed * 3.5, 60, 300); if (!back && (r.len < 60 || firstTurn(N, r) >= Math.min(notice, 150 + speed))) return r;
   const on = N.onward(s.edge, s.s, Math.max(notice, 20)), q = on && guided(N, { edge: on.edges[on.edges.length - 1], s: on.s1, side: 0, dist: 0 }, goal, taste, Infinity, sour); if (!q || q.edges[0] !== on.edges[on.edges.length - 1] || (alleys(N, q) && !alleys(N, r))) return r; /* and nobody is sent into an alley for it */ const len = on.len + q.len;
-  return len > r.len + (back ? detour(speed) : 500) ? r : { edges: [...on.edges, ...q.edges.slice(1)], s0: on.s0, s1: q.s1, time: on.time + q.time, len, tail: q.tail };
+  return len > r.len + (back ? detour(speed, race) : 500) ? r : { edges: [...on.edges, ...q.edges.slice(1)], s0: on.s0, s1: q.s1, time: on.time + q.time, len, tail: q.tail };
 }
 const T: V3 = { x: 0, y: 0, z: 0 }, Q: V3 = { x: 0, y: 0, z: 0 };
 /** First place at or after s where the strip comes closest to p (a way may pass the same corner twice). */
