@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Assets, grabPack } from '../src/render/assets';
-import { address, feed, Feed, whole } from '../src/render/packs';
+import { address, feed, Feed, WAITS, whole } from '../src/render/packs';
 import { decodeMap, decodeSteps, encodeMap, hashSteps } from '../src/world/bake';
 import { buildMap, type BuiltMap } from '../src/world/world';
 import { ring } from '../src/world/districts/ring';
@@ -34,8 +34,12 @@ describe('packs come in a piece at a time', () => {
     const old = host(b, 60_000, { bad: (_u, how) => (how === 'reload' ? null : text('zz', noise(10))) }); expect(Buffer.from(await whole(`pack:50000:aa|${old.list}`)).equals(b)).toBe(true);
   });
   it('where fetch() is forbidden the same file is loaded as a module; if that fails too, the player reads what is wrong', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {}); let tries = 0; vi.stubGlobal('fetch', async () => { tries++; throw new TypeError('Load failed'); }); const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wl-pack-')), f = path.join(dir, 'pack-a-0.js'), b = noise(3000); fs.writeFileSync(f, text('aa', b));
-    expect(Buffer.from(await whole(`pack:3000:aa|${f}`)).equals(b)).toBe(true); expect(Buffer.from(await whole(`pack:3000:aa|${f}`)).equals(b)).toBe(true); expect(tries).toBe(3); /* once is enough to learn it */ await expect(whole(`pack:3000:aa|${dir}/pack-b-0.js`)).rejects.toThrow(/did not arrive \(pack-b-0\.js: Load failed\)\. Check the connection/);
+    vi.spyOn(console, 'warn').mockImplementation(() => {}); const waits = WAITS.splice(0, WAITS.length, 1, 1); let tries = 0; vi.stubGlobal('fetch', async () => { tries++; throw new TypeError('Load failed'); }); const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wl-pack-')), f = path.join(dir, 'pack-a-0.js'), b = noise(3000); fs.writeFileSync(f, text('aa', b));
+    expect(Buffer.from(await whole(`pack:3000:aa|${f}`)).equals(b)).toBe(true); expect(Buffer.from(await whole(`pack:3000:aa|${f}`)).equals(b)).toBe(true); expect(tries).toBe(3); /* once is enough to learn it */ await expect(whole(`pack:3000:aa|${dir}/pack-b-0.js`)).rejects.toThrow(/did not arrive \(pack-b-0\.js: Load failed\)\. Check the connection/); WAITS.splice(0, WAITS.length, ...waits);
+  });
+  it('a net that is gone for a few seconds (a tunnel, from wifi to mobile): loading waits and goes on', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {}); vi.resetModules(); const P = await import('../src/render/packs'); P.WAITS.fill(1); const b = noise(50_000), h = host(b, 30_000), real = globalThis.fetch; let n = 0; vi.stubGlobal('fetch', async (...a: Parameters<typeof fetch>) => { if (++n < 6) throw new TypeError('Load failed'); return real(...a); });
+    expect(Buffer.from(await P.whole(`pack:50000:aa|${h.list}`)).equals(b)).toBe(true); expect(n).toBeGreaterThan(5);
   });
   it('says so when a pack ends too early', async () => { const b = noise(1000), h = host(b, 5000); await expect(feed(`pack:2000:aa|${h.list}`).take(1500)).rejects.toThrow('incomplete'); });
 });

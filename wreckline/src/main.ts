@@ -3,7 +3,7 @@ import '@fontsource/anton/latin-400.css';
 import { WreckGame } from './game';
 import { installDebug } from './debug/api';
 import { browserEnv, guard, BEAT } from './core/guard';
-import { infoOn, infoPanel, lostNote, plainPage, titleLine } from './core/guard-view';
+import { againButton, infoOn, infoPanel, lostNote, plainPage, titleLine } from './core/guard-view';
 import { keepNote, noteOf, payNote } from './core/lastrun';
 import { startBackup } from './core/native';
 import { commas } from './ui/dom';
@@ -32,7 +32,7 @@ function comeBack(g: WreckGame, view: HTMLCanvasElement): void {
   let gone = false, off = false; const again = (): void => { if (off) return; off = true; guard.reloads(); location.reload(); };
   view.addEventListener('webglcontextlost', (e) => {
     e.preventDefault(); if (gone) return; gone = true; if (g.playing) g.setPaused(true); try { note(g); g.save.flush(); } catch (x) { console.warn(x); } guard.lost(document.hidden);
-    const alone = guard.mayReload; lostNote(alone ? null : again); if (!alone) return; view.addEventListener('webglcontextrestored', again); let waited = 0; setInterval(() => { if (!document.hidden && ++waited > 5) again(); }, 1000);
+    const alone = guard.mayReload; lostNote(alone ? null : again); if (!alone) return; view.addEventListener('webglcontextrestored', () => { if (!document.hidden) again(); }); /* hidden: the clock below, once somebody looks */ let waited = 0; setInterval(() => { if (!document.hidden && ++waited > 5) again(); }, 1000);
   });
 }
 async function start(): Promise<void> {
@@ -42,6 +42,6 @@ async function start(): Promise<void> {
   titleLine([guard.news(budget.phone), paid ? `Your last run is counted${paid.scrap > 0 ? `: ${commas(paid.scrap)} scrap` : ''}.` : ''].filter(Boolean).join(' ')); infoOn(g, __VERSION__);
   requestAnimationFrame(() => { boot.classList.add('gone'); setTimeout(() => boot.remove(), 500); (window as any).__ready = true; });
 }
-const go = (): void => { start().catch((e) => { console.error(e); el('msg').textContent = 'Something broke while loading: ' + (e?.message ?? e); (window as any).__ready = true; throw e; }); };
+const go = (): void => { start().catch((e) => { console.error(e); el('msg').textContent = 'Something broke while loading: ' + (e?.message ?? e); if (!document.getElementById('lostpic')) againButton(el('msg')); (window as any).__ready = true; throw e; }); };
 addEventListener('pagehide', () => guard.leave()); addEventListener('pageshow', () => { if (!document.hidden) guard.back(); }); document.addEventListener('visibilitychange', () => { if (document.hidden) guard.leave(); else guard.back(); });
 if (guard.stuck) { if (/[?&]info\b/.test(location.search)) infoPanel(null, __VERSION__); plainPage(() => { (window as any).__ready = false; guard.retry(); go(); }); (window as any).__ready = true; } else go();

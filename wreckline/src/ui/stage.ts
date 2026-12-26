@@ -33,6 +33,7 @@ export function outside(P: Plan, x: number, y: number): { x: number; y: number }
 
 const here = typeof document !== 'undefined' && typeof window !== 'undefined' && !!document.body;
 const touch = (): boolean => budget.phone || (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
+/** The device itself has the short side of a phone. A narrow window on an iPad (Split View) turns with the iPad: that one is a strip, like the narrow window of a computer. */ const small = (): boolean => typeof screen === 'undefined' || !screen.width || Math.min(screen.width, screen.height) <= PHONE;
 export const stage: Plan & { hold: Hold } = { turn: 0, strip: false, w: 844, h: 390, k: 1, x: 0, y: 0, hold: here && document.documentElement.dataset.hold === 'right' ? 'right' : 'left' };
 
 /** The box itself. Pages without one (the workbenches) get it here, with their picture in it. */
@@ -44,7 +45,7 @@ const subs: (() => void)[] = [];
 let was = '';
 /** Lays the stage on the page as it is now. True when something changed. */
 function place(): boolean {
-  const r = box(); if (!r) return false; const P = plan(window.innerWidth || 844, window.innerHeight || 390, touch(), stage.hold), key = Object.values(P).join(); if (key === was) return false; was = key; Object.assign(stage, P);
+  const r = box(); if (!r) return false; const P = plan(window.innerWidth || 844, window.innerHeight || 390, touch() && small(), stage.hold), key = Object.values(P).join(); if (key === was) return false; was = key; Object.assign(stage, P);
   const s = r.style, full = !P.turn && !P.strip && P.k === 1; s.left = s.top = '0'; s.right = s.bottom = 'auto'; s.width = full ? '100%' : P.w + 'px'; s.height = full ? '100%' : P.h + 'px'; s.transform = full ? 'none' : `translate(${P.x}px,${P.y}px) rotate(${P.turn * 90}deg) scale(${P.k})`; s.setProperty('--k', String(P.k));
   r.classList.toggle('cw', P.turn > 0); r.classList.toggle('ccw', P.turn < 0); r.classList.toggle('turned', !!P.turn); r.classList.toggle('strip', P.strip); for (const f of subs) f(); return true;
 }

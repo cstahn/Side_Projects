@@ -21,6 +21,7 @@ const nap = (ms: number): Promise<void> => new Promise((ok) => setTimeout(ok, ms
 
 /** What a piece file looks like: export const stamp="..";export default"<base64>" */
 export const HEAD = /^export const stamp="(\w*)";export default"/;
+/** ms between further tries when the net is gone. */ export const WAITS = [1000, 2000, 4000, 8000, 15000]; let once = 0;
 /** fetch() did not work here, but the second way did: the others go that way at once. */ let second = false;
 const asModule = async (url: string): Promise<string> => ((await import(/* @vite-ignore */ url)) as { default: string }).default;
 async function letters(url: string, stamp: string): Promise<string> {
@@ -30,7 +31,11 @@ async function letters(url: string, stamp: string): Promise<string> {
     return t.slice(h[0].length, t.lastIndexOf('"'));
   } catch (e) { last = e; await nap(250); }
   console.warn(`${url}: ${(last as Error)?.message}. Second way`);
-  try { const t = await asModule(url); second = true; return t; } catch (e) { throw new Error(`a part of the game did not arrive (${url.split('/').pop()}: ${(last as Error)?.message ?? (e as Error)?.message}). Check the connection and load the page again`); }
+  for (const ms of WAITS) { // a tunnel, from wifi to mobile, a phone that slept: about half a minute is waited for the net
+    try { const t = await asModule(once ? `${url}?${once}` : url); second = true; return t; } catch (e) { last ??= e; once++; /* a browser remembers that an import failed */ }
+    await nap(ms); try { const r = await fetch(url, { cache: 'reload' }), t = await r.text(), h = HEAD.exec(t); if (h) return t.slice(h[0].length, t.lastIndexOf('"')); } catch { /* still nothing */ }
+  }
+  throw new Error(`a part of the game did not arrive (${url.split('/').pop()}: ${(last as Error)?.message}). Check the connection`);
 }
 /** Pieces that are on their way already. */
 const early = new Map<string, Promise<string>>();

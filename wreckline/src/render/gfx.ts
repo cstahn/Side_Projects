@@ -36,6 +36,12 @@ export function chip(q: Quality, phone: boolean, light: 0 | 1 | 2): { cap: numbe
   if (!phone) return c; c.dots = [2.2e6, 1.2e6, .8e6][light]; c.samples = 2; c.near = Math.min(c.near, 1536); if (light === 0) return c;
   c.near = Math.min(c.near, 1024); c.cap = Math.min(c.cap, light === 1 ? 1.5 : 1.25); c.mirror = Math.min(c.mirror, light === 1 ? .34 : .25); /* at 2 only the floor of the garage has one: without it the hall is glaring white */ if (light === 2) { c.wide = 512; c.sides = Math.min(c.sides, 64); } return c;
 }
+/**
+ * On every iPhone, iPad and Mac, Safari draws with Metal, and Metal takes a `flat` varying from the first corner of a triangle where WebGL takes it from the last. So Safari turned every triangle list round, for every single draw call with such a
+ * shader (nearly all of ours, 750 in a picture), each time into a fresh buffer as big as the biggest one so far: 300 MB per picture in v0.3 by our count, which no other browser does, and which no tool here could show (docs/PHONE-v0.3.1.md).
+ * In this game all three corners carry the same flat value, so nothing changes in the picture when WebGL is told to take the first one as well, and Safari has nothing to turn. Source: ANGLE, ContextMtl::requiresIndexRewrite, ProvokingVertexHelper::preconditionIndexBuffer.
+ */
+export function plainLists(gl: WebGL2RenderingContext): boolean { const x = gl.getExtension?.('WEBGL_provoking_vertex') as { provokingVertexWEBGL(mode: number): void } | null; x?.provokingVertexWEBGL(0x8e4d); return !!x; }
 export class Gfx implements IGfx {
   readonly id = 'gfx';
   readonly scene = new THREE.Scene();
@@ -65,9 +71,11 @@ export class Gfx implements IGfx {
 
   /** Test browsers draw on the processor: skip the smoothing there (add ?full to the address for final pictures). */
   private readonly cheap = typeof navigator !== 'undefined' && !!navigator.webdriver && !/[?&]full\b/.test(location.search);
+  /** Has Safari's extension that spares it the copies (plainLists below). undefined = this browser does not have it. */ readonly firstCorner: boolean;
   /** `wanted` = the player's setting: 'auto' starts where it ran well last time, anything else is taken by its word. */
   constructor(canvas: HTMLCanvasElement, wanted: Quality | 'auto' = 'auto') {
     const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false, depth: false /* only the finished picture goes there: 5 MB for nothing */ }));
+    this.firstCorner = plainLists(r.getContext() as WebGL2RenderingContext); // before anything is drawn
     r.outputColorSpace = THREE.LinearSRGBColorSpace; r.toneMapping = THREE.NoToneMapping; r.info.autoReset = false; r.shadowMap.enabled = false; r.autoClear = true; r.setClearColor(0x0c0e12, 1);
     const mk = (n: number) => { const t = new THREE.WebGLRenderTarget(n, n, { depthBuffer: true, generateMipmaps: false, format: THREE.RedFormat }); /* nobody reads the colour: one byte instead of four */ t.depthTexture = new THREE.DepthTexture(n, n, THREE.UnsignedShortType); /* 180 m and 840 m deep: steps of 3 and 13 mm, far below the 7 and 40 cm by which midnight.ts steps off the wall. Half the memory and half the traffic of 24 bits */ t.depthTexture.compareFunction = THREE.LessEqualCompare; t.depthTexture.minFilter = t.depthTexture.magFilter = THREE.LinearFilter;
       const was = r.getRenderTarget(); r.setRenderTarget(t); r.clear(); /* an untouched map has no memory yet: the browser then refuses every draw that reads it (warm-up and first pictures) */
@@ -78,7 +86,7 @@ export class Gfx implements IGfx {
     /* The sky is the last solid thing. What comes after it (smoke, light, panes) must not touch alpha: there stands how much a dot moves with the world (post.ts, blur of speed) */ const gl = r.getContext(); this.dome.onAfterRender = (_r, _s, c) => { if (c === this.camera) gl.colorMask(true, true, true, false); }; this.dome.layers.enable(L_MIRROR); this.scene.add(this.dome); this.glow = new Glow(this.scene);
     this.glow.fixed.mesh.layers.enable(L_MIRROR); this.glow.halos.mesh.layers.enable(L_MIRROR);
     for (let i = 0; i < 24; i++) this.lights.push(new Light());
-    this.probe = new Probe(r, this.scene, this.dome, this.glow.halos.mesh); this.probe.around = this.around; if ((this.desk = computer(r))) this.level = 'ultra'; this.pace.top = this.desk ? 'ultra' : 'high'; if (wanted !== 'auto') this.level = wanted; else if (budget.plain) this.level = this.pace.top = 'low'; else this.remember();
+    this.probe = new Probe(r, this.scene, this.dome, this.glow.halos.mesh); this.probe.around = this.around; if ((this.desk = computer(r))) this.level = 'ultra'; this.pace.top = this.desk ? 'ultra' : 'high'; if (budget.plain) this.level = this.pace.top = 'low'; else if (wanted !== 'auto') this.level = wanted; else this.remember();
     /* -1 and 1 instead of the distance itself: a broken number as an answer is a new object every time, a thousand times per picture */ r.setTransparentSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || (a.z > b.z ? -1 : a.z < b.z ? 1 : a.id - b.id)); r.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || rank(a.material) - rank(b.material) || (a.z < b.z ? -1 : a.z > b.z ? 1 : a.id - b.id)); // cars first, the land last: what they hide is never worked out
     this.defaultLamp(); this.resize();
   }
@@ -148,9 +156,10 @@ export class Gfx implements IGfx {
   lampColor(x: number, z: number, out: THREE.Color): THREE.Color { const D = this.lampData, half = THREE.DataUtils.fromHalfFloat; if (!D) return out.setRGB(.1, .1, .15); const i = clamp(Math.floor((x - this.lampB.minX) / this.lampB.tx), 0, this.lampW - 1), j = clamp(Math.floor((z - this.lampB.minZ) / this.lampB.tz), 0, this.lampH - 1), o = (j * this.lampW + i) * 4; return out.setRGB(half(D[o]), half(D[o + 1]), half(D[o + 2])); }
 
   /** On low there is no depth picture, but the photographer's BLUR needs one while it is used (src/replay/replay.ts). */ keepDepth = false;
+  /** What the pictures one draws into were last made for. */ private laid = '';
   resize(): void {
     const Q = this.level, high = Q === 'high' || Q === 'ultra', el = this.renderer.domElement, w = el.clientWidth || stage.w, h = el.clientHeight || stage.h, C = chip(Q, budget.phone, budget.light), cap = Math.min(C.cap, Math.sqrt(C.dots / Math.max(1, w * h)));
-    const pr = Math.min((devicePixelRatio || 1) * stage.k, cap) * this.scale; this.renderer.setPixelRatio(pr); this.renderer.setSize(w, h, false); this.renderer.getDrawingBufferSize(this.size);
+    const pr = Math.min((devicePixelRatio || 1) * stage.k, cap) * this.scale, laid = [w, h, pr, Q, this.keepDepth].join(); if (laid === this.laid) return; this.laid = laid; /* a phone says 'resize' for many reasons, and all of this together is 40 MB */ this.renderer.setPixelRatio(pr); this.renderer.setSize(w, h, false); this.renderer.getDrawingBufferSize(this.size);
     this.pipe.size(this.size.x, this.size.y, this.cheap ? 0 : C.samples, Q !== 'low' || this.keepDepth); /* also on low: a phone smooths edges inside its own tile memory, and without it a picture this small is all stairs */
     const q = Math.min(C.mirror, this.cheap ? .3 : 1); this.mirror?.dispose(); this.mirror = new THREE.WebGLRenderTarget(Math.max(2, Math.round(this.size.x * q)), Math.max(2, Math.round(this.size.y * q)), { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true });
     this.smA?.dispose(); this.smB?.dispose(); const so = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false } as const, sw = Math.max(2, this.mirror.width >> 1), shh = Math.max(2, this.mirror.height >> 1); this.smA = new THREE.WebGLRenderTarget(sw, shh, so); this.smB = new THREE.WebGLRenderTarget(sw, shh, so); U.uRefl.value = this.mirror.texture; U.uReflB.value = this.smB.texture; U.uReflOn.value = Q === 'low' ? 0 : 1; this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
@@ -160,7 +169,7 @@ export class Gfx implements IGfx {
   /** Dots along one side of the surroundings. The garage has a hundred draw calls to spare: there the paint mirrors twice as sharply. */
   private sides(): void { const Q = this.level, n = chip(Q, budget.phone, budget.light).sides; if (!n) this.probe.dispose(); else this.probe.resize(this.cheap ? 64 : this.lit && Q === 'high' && !budget.light ? 256 : n); }
   /** A quality somebody has chosen: with every dot of it. What AUTO had taken away for speed comes back. */
-  setQuality(q: Quality): void { if (q !== this.level || this.scale !== 1) { this.level = q; this.scale = 1; this.resize(); } }
+  setQuality(q: Quality): void { if (budget.plain) q = 'low'; if (q !== this.level || this.scale !== 1) { this.level = q; this.scale = 1; this.resize(); } }
   /** AUTO, from the first picture or chosen again later: the pace decides from here on. */
   setAuto(on: boolean): void { const again = on && !this.autoScale; this.autoScale = on; if (again) { const l = this.level, s = this.scale; this.remember(); if (l !== this.level || s !== this.scale) this.resize(); } }
   /** What the picture is about: the player's car, unless the camera is somewhere else. */

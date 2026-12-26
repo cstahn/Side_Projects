@@ -78,10 +78,10 @@ export class Music {
   set(track: Track): void {
     if (track === this.want) return; this.want = track; const my = ++this.token, files = track === 'none' ? [] : tuneFiles(track); this.next = [];
     if (!files.length) { this.end(0.6); this.onFiles(); return; }
-    const info = MUSIC[track], old = this.deck, same = !!old && MUSIC[old.track].bpm === info.bpm, get = () => {
+    const info = MUSIC[track], old = this.deck, same = !this.lean && !!old && MUSIC[old.track].bpm === info.bpm, get = () => {
       if (my !== this.token) return; this.next = files; this.onFiles();
       void Promise.all(files.map((f) => this.bank.load(f))).then((l) => {
-        if (my !== this.token) return; if (!l[0]) { this.next = []; this.want = 'none'; this.rest = this.ctx.currentTime + 10; this.onFiles(); return; } // no drums, no tune: whoever wants it may ask again a little later
+        if (my !== this.token) return; if (!l[0] && !this.bank.get(files[0]) /* hidden meanwhile: the answer was no, and then it came after all */) { this.next = []; this.want = 'none'; this.rest = this.ctx.currentTime + 10; this.onFiles(); return; } // no drums, no tune: whoever wants it may ask again a little later
         const old = this.deck, from = old && MUSIC[old.track].bpm === info.bpm ? old : null; this.end(from ? 2.4 : 0.9); this.begin(track, from); this.next = []; this.onFiles();
       });
     };
@@ -122,6 +122,7 @@ export class Music {
   }
   /** The audio clock at the last update. */ private at = 0;
   /** Seconds until the next beat (or a fraction of one), for sounds that should land in time. Also right during and after slow motion. */
+  /** Seconds from one half beat to the next. Without a tune: an easy pace. */ get half(): number { return this.bpm ? 30 / this.bpm : 0.23; }
   untilBeat(div = 1): number { const d = this.deck; if (!d || !this.bpm || this.ctx.currentTime < d.t0) return 0; const b = (60 / this.bpm) * div, p = d.pos + (this.ctx.currentTime - Math.max(this.at, d.t0)) * d.rate; return (b - (p % b)) / Math.max(0.2, d.rate); }
   get playing(): Track { return this.deck?.track ?? 'none'; }
 }

@@ -11,9 +11,9 @@
 html, body { background: #0c0e12; color: #f5f6f8; }
 /* Everything stands on the stage (src/ui/stage.ts). A phone held upright gets it turned by a quarter from the first moment: the page may never turn by itself. The same rule as plan() there, which takes over as soon as the program runs */
 #stage { position: fixed; left: 0; top: 0; width: 100%; height: 100%; transform-origin: 0 0; container: stage / size; }
-@media (orientation: portrait) and (max-width: 600px) and (pointer: coarse) {
-  #stage { left: 100%; width: 100vh; width: 100dvh; height: 100vw; transform: rotate(90deg); }
-  [data-hold=right] #stage { left: 0; top: 100%; transform: rotate(-90deg); }
+@media (orientation: portrait) and (max-width: 600px) and (max-device-width: 600px) and (pointer: coarse) { /* "body": stronger than css/base.css, which arrives before the program does */
+  body #stage { left: 100%; width: 100vh; width: 100dvh; height: 100vw; transform: rotate(90deg); }
+  [data-hold=right] body #stage { left: 0; top: 100%; transform: rotate(-90deg); }
 }
 body #boot { position: absolute; inset: 0; z-index: 99; display: grid; place-content: center; justify-items: center; gap: 22px; background: #0c0e12; transition: opacity .35s; }
 body #boot b { font: 700 28px/1 "Helvetica Neue", Arial, sans-serif; letter-spacing: -.01em; text-shadow: none; opacity: 0; }

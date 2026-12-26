@@ -29,7 +29,9 @@ export const GOOD = 5, SESSION = 90_000, ROW = 3;
 export interface Env { /** Lives as long as possible. */ store: Store | null; /** Lives as long as this tab. */ tab: Store | null; now(): number; version: string }
 const works = (get: () => Store | undefined): Store | null => { try { const s = get(); if (!s) return null; s.setItem('wreckline.probe', '1'); s.removeItem('wreckline.probe'); return s; } catch { return null; } };
 /** The storage of this browser. In a frame without rights the very question throws; then nothing is remembered and the game plays all the same. */
-export const browserEnv = (version: string): Env => { const tab = works(() => globalThis.sessionStorage); return { store: works(() => globalThis.localStorage) ?? tab, tab, now: () => Date.now(), version }; };
+/** The name of the window outlives a page that loads itself again, also in a frame that may store nothing. Enough to stop a loop there. */
+const inName = (): Store => { const P = 'tlc:', all = (): Record<string, string> => { try { return window.name.startsWith(P) ? (JSON.parse(window.name.slice(P.length)) as Record<string, string>) : {}; } catch { return {}; } }, keep = (o: Record<string, string>): void => { window.name = P + JSON.stringify(o); }; if (window.name && !window.name.startsWith(P)) throw new Error('that name is somebody else\'s'); return { getItem: (k) => all()[k] ?? null, setItem: (k, v) => keep({ ...all(), [k]: v }), removeItem: (k) => { const o = all(); delete o[k]; keep(o); } }; };
+export const browserEnv = (version: string): Env => { const tab = works(() => globalThis.sessionStorage) ?? works(inName); return { store: works(() => globalThis.localStorage) ?? tab, tab, now: () => Date.now(), version }; };
 
 const obj = (s: Store | null, k: string): Record<string, unknown> | null => { try { const x = JSON.parse(s?.getItem(k) ?? 'null'); return typeof x === 'object' && x && !Array.isArray(x) ? x : null; } catch { return null; } };
 const num = (x: unknown): number => (typeof x === 'number' && Number.isFinite(x) ? x : 0), str = (x: unknown): string => (typeof x === 'string' ? x.slice(0, 90) : ''), step = (x: unknown): Light => Math.max(0, Math.min(3, Math.floor(num(x)))) as Light;
@@ -40,7 +42,7 @@ export class Guard {
   /** The kill this start has found. */ killed: Kill | null = null;
   private env: Env = { store: null, tab: null, now: () => Date.now(), version: '' };
   private book: Book = { v: '', light: 0, mode: 'auto', good: 0, downs: 0, row: 0, hunch: 0, kills: [], again: [], tell: '' };
-  private mark: Mark = { at: 0, doing: 'loading', taps: 0, first: 0, last: '', light: 0, tab: '' }; private away = true; private played = 0; private beatAt = 0; private counted = false; private doubt: { tab: string; book: string } | null = null;
+  private mark: Mark = { at: 0, doing: 'loading', taps: 0, first: 0, last: '', light: 0, tab: '' }; private away = true; private played = 0; private beatAt = 0; private counted = false; /** When the page came back to the front. */ private backAt = -1e12; private doubt: { tab: string; book: string } | null = null;
 
   /** Before anything big is made: what happened to the page before, and what follows from it. `force` = a step from the address, for tests: this page only. */
   begin(env: Env, force?: Light): void {
@@ -83,11 +85,11 @@ export class Guard {
   /** Closed properly, or hidden: from here on it may end without a word. */
   leave(): void { this.away = true; this.wipe(); }
   /** In front again. */
-  back(): void { if (!this.away || this.stuck) return; this.away = false; this.beatAt = this.mark.at = this.env.now(); this.stamp(); }
+  back(): void { if (!this.away || this.stuck) return; this.away = false; this.backAt = this.beatAt = this.mark.at = this.env.now(); this.stamp(); }
 
   // ------------------------------------------------------------------ when it goes wrong
   /** The graphics are gone. In the background iOS does that to everybody and it says nothing about this game. */
-  lost(hidden: boolean): void { if (!hidden) this.fell({ at: this.env.now(), doing: this.now, light: this.light, why: 'picture', v: this.env.version }, false, this.mark.taps ? this.env.now() - this.mark.first : 0); this.write(); }
+  lost(hidden: boolean): void { if (!hidden && this.env.now() - this.backAt > 5000 /* a page asleep hears of it only when it wakes */) this.fell({ at: this.env.now(), doing: this.now, light: this.light, why: 'picture', v: this.env.version }, false, this.mark.taps ? this.env.now() - this.mark.first : 0); this.write(); }
   /** May the page load itself again without being asked? */ get mayReload(): boolean { const t = this.env.now(); return this.book.again.filter((x) => t - x < WITHIN).length < AGAIN; }
   /** It does so now. */ reloads(): void { this.book.again = [...this.book.again, this.env.now()].slice(-4); this.write(); }
   /** Killed again and again before anybody could tap: do not start the game by itself. */ get stuck(): boolean { return this.book.row >= ROW; }

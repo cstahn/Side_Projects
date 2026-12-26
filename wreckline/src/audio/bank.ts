@@ -10,10 +10,10 @@ export interface Cut { buf: AudioBuffer; at: number; len: number; rpm: number }
 
 /** Every sound file begins with a click at PULSE seconds. Where it really is tells us what this decoder did. */
 export function findShift(d: Float32Array, rate: number): number {
-  let best = 0, at = -1;
-  for (let i = 0, m = Math.min(d.length, Math.floor(rate * 0.145)); i < m; i++) { const a = Math.abs(d[i]); if (a > best) { best = a; at = i; } }
+  let best = 0, at = -1; // the first loud place and its top within a thousandth of a second: before the click there is silence, after it the first sound may be louder
+  for (let i = 0, m = Math.min(d.length, Math.floor(rate * 0.2)), end = m; i < end; i++) { const a = Math.abs(d[i]); if (a > best) { if (best <= 0.4 && a > 0.4) end = Math.min(m, i + Math.ceil(rate * 0.001) + 1); best = a; at = i; } }
   const s = at / rate - PULSE;
-  return best > 0.2 && s > -0.03 && s < 0.09 ? s : 0;
+  return best > 0.2 && s > -0.03 && s < 0.13 ? s : 0;
 }
 
 /** Single-file builds inline the sounds as data: addresses, and some web views refuse to fetch() those. */
@@ -85,7 +85,7 @@ export class Bank {
     if (!m) { try { m = new OfflineAudioContext(1, 1, rate); } catch { m = c; } this.machines.set(rate, m); } return m;
   }
   private async decode(f: FileId): Promise<Loaded | null> {
-    let calm = () => {}; const late = new Promise<never>((_, no) => { calm = bell(2 * PATIENCE, () => no(new Error('the net is too slow'))); }), raw = await Promise.race([this.prefetch(f), late]).finally(() => calm()); // it goes on coming, but the others need not wait for it
+    let calm = () => {}; const late = new Promise<never>((_, no) => { calm = bell(2 * PATIENCE, () => { this.raw.delete(f); /* asked anew next time */ no(new Error('the net is too slow')); }); }), raw = await Promise.race([this.prefetch(f), late]).finally(() => calm()); // it goes on coming, but the others need not wait for it
     if (!this.ctx()) return null; const kept = this.raw.has(f);
     const go = (m: BaseAudioContext, data: ArrayBuffer) => new Promise<AudioBuffer>((ok, no) => { // the callback form also works in old web views
       const bad = (e: unknown) => { this.plain.add(f); no(e ?? new Error('cannot be unpacked')); }, stop = bell(PATIENCE, () => no(new Error('no answer'))), end = <T>(g: (x: T) => void) => (x: T) => { stop(); g(x); }, r = m.decodeAudioData(data, end(ok), end(bad)); if (r && typeof r.catch === 'function') r.catch(end(bad));

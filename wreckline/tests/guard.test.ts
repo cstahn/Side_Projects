@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { browserEnv, Guard, BEAT, BOOK, FRESH, GOOD, MARK, QUICK, ROW, SESSION, type Light } from '../src/core/guard';
 import { keepNote, noteOf, payNote, RUN, type RunNote } from '../src/core/lastrun';
 import { createSave, SAVE_KEY, type Store } from '../src/core/save';
@@ -81,6 +81,7 @@ describe('graphics taken away', () => {
     const p = new Phone(), a = p.load(); p.play(a, QUICK + BEAT); a.lost(false); expect(a.mayReload).toBe(true); a.reloads(); p.close(a); const b = p.load(); expect(b.killed, 'not counted twice').toBeNull(); expect(b.light).toBe(1); expect(b.kills[0]).toMatchObject({ why: 'picture', doing: 'playing rush, tapped PLAY' }); expect(b.news()).toMatch(/a little lighter/);
     b.lost(false); expect(b.mayReload).toBe(true); b.reloads(); p.close(b); const c = p.load(); expect(c.light, 'at once, before any tap: two steps').toBe(3); c.lost(false); expect(c.mayReload, 'now somebody has to ask').toBe(false); p.t += 600_000; expect(c.mayReload).toBe(true);
   });
+  it('taken while the page slept, heard of when it wakes: not the game either', () => { const p = new Phone(), a = p.load(); p.play(a, 9000); a.leave(); p.t += 300_000; a.back(); p.t += 50; a.lost(false); a.reloads(); p.close(a); expect(p.load().light).toBe(0); });
   it('in the background: says nothing about the game, but counts for the limit', () => { const p = new Phone(); let g = p.load(); for (let i = 0; i < 2; i++) { g.lost(true); g.reloads(); p.close(g); g = p.load(); } expect(g.light).toBe(0); expect(g.mayReload).toBe(false); });
 });
 
@@ -91,7 +92,7 @@ describe('storage', () => {
   it('with rubbish in it', () => { for (const x of ['', '{', '7', '[]', 'null', '{"kills":[1,null,{"at":"x"}],"light":99,"row":"a","again":5,"mode":3}']) { const p = new Phone(); p.store.setItem(BOOK, x); p.store.setItem(MARK, x); const g = p.load(); expect(g.light).toBeLessThanOrEqual(3); expect(g.words).toContain('step'); expect(Array.isArray(g.kills)).toBe(true); p.close(g); } });
   it('in a frame without rights the question itself throws', () => {
     const was = [Object.getOwnPropertyDescriptor(globalThis, 'localStorage'), Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage')] as const, no = { configurable: true, get() { throw new Error('SecurityError'); } };
-    try { Object.defineProperty(globalThis, 'localStorage', no); Object.defineProperty(globalThis, 'sessionStorage', no); expect(browserEnv('1')).toMatchObject({ store: null, tab: null }); const s = new Mem(); Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: s }); expect(browserEnv('1').store).toBe(s); }
+    try { Object.defineProperty(globalThis, 'localStorage', no); Object.defineProperty(globalThis, 'sessionStorage', no); expect(browserEnv('1')).toMatchObject({ store: null, tab: null }); /* the name of the window outlives a page that loads itself again */ vi.stubGlobal('window', { name: '' }); { const a = new Guard(); a.begin(browserEnv('1')); a.lost(false); a.reloads(); a.leave(); const b = new Guard(); b.begin(browserEnv('1')); expect(b.light).toBe(2); expect(b.mayReload).toBe(true); b.reloads(); b.leave(); const c = new Guard(); c.begin(browserEnv('1')); expect(c.mayReload, 'no loop there either').toBe(false); vi.stubGlobal('window', { name: 'not ours' }); expect(browserEnv('1').tab).toBeNull(); vi.unstubAllGlobals(); } const s = new Mem(); Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: s }); expect(browserEnv('1').store).toBe(s); }
     finally { (['localStorage', 'sessionStorage'] as const).forEach((k, i) => { if (was[i]) Object.defineProperty(globalThis, k, was[i]!); else delete (globalThis as Record<string, unknown>)[k]; }); }
   });
 });

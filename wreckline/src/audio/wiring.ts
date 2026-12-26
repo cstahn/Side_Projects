@@ -44,7 +44,7 @@ const UP: V3 = { x: 0, y: 1, z: 0 };
 export interface Desk {
   shot(name: string, pos: V3 | null, vol: number, rate: number, delay?: number, /** 0 dull .. 1 open */ tone?: number): void;
   /** 0 open sky .. 1 in a tunnel. */ roof?(k: number): void; /** Music at this energy at once. */ snap?(e: number): void; tint?(t: Tint): void; /** This file is about to be needed. */ soon?(f: FileId): void;
-  /** Seconds until the next beat of the music, or a fraction of one. */ beat(div?: number): number;
+  /** Seconds until the next beat of the music, or a fraction of one. */ beat(div?: number): number; /** Length of half a beat, in seconds. */ readonly half?: number;
   listener(pos: V3, fwd: V3, vel: V3): void; scale(s: number): void; engine(s: EngineState | null, voice: string): void; others(l: OtherCar[]): void; music(t: Track): void; energy(e: number): void;
 }
 
@@ -106,7 +106,7 @@ export class Wiring {
   /** How much a noise at p counts for ears that get used to noise: all of it up to `full` metres from the camera, nothing at twice that. What nobody can hear must not dull what the player does. A crash show is watched from far away on purpose. */
   private nearby(p: V3, full = 70): number { if (this.g.modes?.view?.mode === 'pileup') full = Math.max(full, 160); return clamp01(2 - Math.hypot(p.x - this.P.x, p.z - this.P.z) / full); }
   /** LAST SUPPER plays its tune in time, and in tune, with the music. */
-  jingle(pos: V3): void { const now = this.g.time?.real ?? 0; if (now < this.jingleAt) return; const b = this.a.beat(0.5), w = this.a.beat(); this.jingleAt = now + 14 * b; for (const [t, n] of JINGLE) this.a.shot('musicbox', pos, 1, 2 ** (n / 12), w + t * b); }
+  jingle(pos: V3): void { const now = this.g.time?.real ?? 0; if (now < this.jingleAt) return; const b = this.a.half ?? 0.23, w = this.a.beat(); this.jingleAt = now + 14 * b; for (const [t, n] of JINGLE) this.a.shot('musicbox', pos, 1, 2 ** (n / 12), w + t * b); }
   dispose(): void { for (const f of this.off) f(); this.off.length = 0; }
   reset(): void { this.scrape = 0; this.box.reset(); this.cars.clear(); this.hits.reset(); this.cover = this.coverTo = 0; }
 

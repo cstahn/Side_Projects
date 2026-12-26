@@ -135,6 +135,7 @@ class Audio implements AudioDebug, Desk {
   }
   private unknown(n: string): void { if (!this.missing.has(n)) { this.missing.add(n); console.warn(`No sound called "${n}"`); } }
   beat(div = 1): number { return this.tune?.untilBeat(div) ?? 0; }
+  /** Length of half a beat in seconds. */ get half(): number { return this.tune?.half ?? 0.23; }
   listener(p: V3, f: V3, v: V3): void { const e = this.ear; e.pos.x = p.x; e.pos.y = p.y; e.pos.z = p.z; e.fwd.x = f.x; e.fwd.y = f.y; e.fwd.z = f.z; e.vel.x = v.x; e.vel.y = v.y; e.vel.z = v.z; }
   scale(s: number): void { this.warp = clamp(Number.isFinite(s) ? s : 1, 0.05, 1); }
   engine(s: EngineState | null, voice: string): void { this.car = s; this.carVoice = voice; }
@@ -163,7 +164,7 @@ class Audio implements AudioDebug, Desk {
 
   // ---------------------------------------------------------------- every frame
   update(dt: number, realDt: number): void {
-    if (this.broken) return;
+    if (this.broken) { try { this.wire?.update(dt, realDt); } catch { /* no sound: only the hand that shakes is left */ } return; }
     try {
       if (!this.planned && this.live) { this.planned = true; this.plan(); } this.wire?.update(dt, realDt); const c = this.ctx; if (!c) return; if (this.mute !== this.muted) { this.muted = this.mute; if (this.muted) this.sleep(); else if (this.woken) this.unlock(); } if (!this.live) return;
       const now = c.currentTime, real = clamp(now - this.lastT, 0, 0.1); if (now === this.lastT && !this.opt.offline) this.stuck(realDt); else this.stall = 0; this.lastT = now; const S = this.g?.settings?.v, slow = clamp01((Math.pow(this.warp, 0.5) - 0.42) / 0.58), paused = !!this.g?.paused; // 0 at a sixth of normal speed .. 1

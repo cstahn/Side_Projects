@@ -18,8 +18,10 @@ export function plainPage(retry: () => void): void {
 }
 /** The graphics are gone. Without `act` they are on their way back; with it somebody has to ask for them. */
 export function lostNote(act: (() => void) | null): void {
-  document.getElementById('lostpic')?.remove(); const e = box(cover(98), act ? `Your ${words()} took the picture away again. What this run has brought is safe.` : 'One moment, the picture is coming back.'); e.id = 'lostpic'; if (act) e.append(button('TRY AGAIN', act)); host().append(e);
+  document.getElementById('lostpic')?.remove(); const e = box(cover(100) /* over the loading screen too */, act ? `Your ${words()} took the picture away again. What this run has brought is safe.` : 'One moment, the picture is coming back.'); e.id = 'lostpic'; if (act) e.append(button('TRY AGAIN', act)); host().append(e);
 }
+/** Loading broke off: the words stand on the loading screen, and this is the way out. In the Claude app there is no button for loading again. */
+export function againButton(under: HTMLElement): void { under.style.display = 'none'; const e = box(cover(100), box('max-width:560px', under.textContent ?? ''), button('TRY AGAIN', () => location.reload())); e.id = 'broke'; host().append(e); }
 /** One friendly line on the title, in the strip under the buttons. Nothing lies there and nothing can be tapped there. */
 export function titleLine(text: string): void {
   const at = document.querySelector('#ui .s-title'); if (!at || !text) return; const e = box(`position:absolute;left:0;right:0;bottom:var(--B);font:500 1.3rem/1.3 ${FACE};color:rgba(245,246,248,.9);text-align:center;white-space:nowrap;text-shadow:0 1px 5px rgba(0,0,0,.7);pointer-events:none`, text); e.id = 'ti-guard'; at.append(e);
@@ -27,7 +29,7 @@ export function titleLine(text: string): void {
 
 // ------------------------------------------------------------------ the panel for testers
 /** What a part of the game holds, in bytes. Any of these may be missing. */
-interface Holds { audio?: { parts?: { bank?: { memory?: number }; ctx?: { state: string } | null } }; gfx?: { level?: string; scale?: number; stats?: { fps: number; triangles: number; drawCalls: number }; renderer?: { info: { memory: { geometries: number; textures: number } }; domElement: HTMLCanvasElement }; scene?: { traverse(f: (o: unknown) => void): void } } }
+interface Holds { audio?: { parts?: { bank?: { memory?: number }; ctx?: { state: string } | null } }; gfx?: { firstCorner?: boolean; level?: string; scale?: number; stats?: { fps: number; triangles: number; drawCalls: number }; renderer?: { info: { memory: { geometries: number; textures: number } }; domElement: HTMLCanvasElement }; scene?: { traverse(f: (o: unknown) => void): void } } }
 interface Attr { array?: ArrayBufferView; count: number; itemSize: number; data?: { array?: ArrayBufferView; count: number; stride: number } }
 const mb = (n: number): string => `${Math.round(n / 1048576)} MB`;
 /** Shapes in the scene: what the page itself still holds, and what the graphics chip was given. Counted only when the panel is open. */
@@ -39,7 +41,7 @@ const ago = (t: number): string => { const s = Math.max(0, Math.round((Date.now(
 function report(g: (Game & Holds) | null, version: string): string {
   const N = navigator, S = document.getElementById('stage'), r = g?.gfx?.renderer, L: string[] = [], P = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory, turned = S?.classList.contains('turned') ? 'turned by the game' : innerWidth > innerHeight ? 'wide' : 'upright', framed = ((): boolean => { try { return window.top !== window; } catch { return true; } })();
   L.push(`TOTAL LOSS CLUB ${version}`, N.userAgent, `page ${innerWidth} x ${innerHeight}, ${turned}, ${devicePixelRatio} dots per point, screen ${screen.width} x ${screen.height}${framed ? ', inside another page' : ''}`, `memory: ${budget.phone ? 'phone' : 'computer'}, light ${guard.words}`);
-  if (g?.gfx && r) { const s = shapes(g), q = g.gfx, c = r.domElement; L.push(`picture ${q.level} ${Math.round((q.scale ?? 1) * 100)}%, ${c.width} x ${c.height} dots, ${Math.round(q.stats?.fps ?? 0)} pictures a second, ${Math.round((q.stats?.triangles ?? 0) / 1000)}k triangles, ${q.stats?.drawCalls ?? 0} calls`, `sound ${mb(g.audio?.parts?.bank?.memory ?? 0)} (${g.audio?.parts?.ctx?.state ?? 'none'}), shapes ${mb(s.page)} in the page, ${mb(s.chip)} on the chip, ${r.info.memory.textures} pictures, ${r.info.memory.geometries} shapes${P ? `, program ${mb(P.usedJSHeapSize)}` : ''}`, `now: ${guard.now}`); }
+  if (g?.gfx && r) { const s = shapes(g), q = g.gfx, c = r.domElement; L.push(`picture ${q.level} ${Math.round((q.scale ?? 1) * 100)}%, ${c.width} x ${c.height} dots, ${Math.round(q.stats?.fps ?? 0)} pictures a second, ${Math.round((q.stats?.triangles ?? 0) / 1000)}k triangles, ${q.stats?.drawCalls ?? 0} calls, first corner ${q.firstCorner ? 'yes' : 'no'}`, `sound ${mb(g.audio?.parts?.bank?.memory ?? 0)} (${g.audio?.parts?.ctx?.state ?? 'none'}), shapes ${mb(s.page)} in the page, ${mb(s.chip)} on the chip, ${r.info.memory.textures} pictures, ${r.info.memory.geometries} shapes${P ? `, program ${mb(P.usedJSHeapSize)}` : ''}`, `now: ${guard.now}`); }
   L.push(guard.kills.length ? 'Closed by the phone:' : 'Never closed by the phone.', ...guard.kills.map((k) => `  ${ago(k.at)}: ${k.doing} (light ${k.light}, ${k.why === 'picture' ? 'picture lost' : 'page gone'}, ${k.v})`)); return L.join('\n');
 }
 /** Open and shut. Renewed every second, so that a photograph shows the moment. */
