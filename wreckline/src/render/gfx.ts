@@ -78,13 +78,13 @@ export class Gfx implements IGfx {
     /* The sky is the last solid thing. What comes after it (smoke, light, panes) must not touch alpha: there stands how much a dot moves with the world (post.ts, blur of speed) */ const gl = r.getContext(); this.dome.onAfterRender = (_r, _s, c) => { if (c === this.camera) gl.colorMask(true, true, true, false); }; this.dome.layers.enable(L_MIRROR); this.scene.add(this.dome); this.glow = new Glow(this.scene);
     this.glow.fixed.mesh.layers.enable(L_MIRROR); this.glow.halos.mesh.layers.enable(L_MIRROR);
     for (let i = 0; i < 24; i++) this.lights.push(new Light());
-    this.probe = new Probe(r, this.scene, this.dome, this.glow.halos.mesh); this.probe.around = this.around; if ((this.desk = computer(r))) this.level = 'ultra'; this.pace.top = this.desk ? 'ultra' : 'high'; if (wanted === 'auto') this.remember(); else this.level = wanted;
+    this.probe = new Probe(r, this.scene, this.dome, this.glow.halos.mesh); this.probe.around = this.around; if ((this.desk = computer(r))) this.level = 'ultra'; this.pace.top = this.desk ? 'ultra' : 'high'; if (wanted !== 'auto') this.level = wanted; else if (budget.plain) this.level = this.pace.top = 'low'; else this.remember();
     /* -1 and 1 instead of the distance itself: a broken number as an answer is a new object every time, a thousand times per picture */ r.setTransparentSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || (a.z > b.z ? -1 : a.z < b.z ? 1 : a.id - b.id)); r.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || rank(a.material) - rank(b.material) || (a.z < b.z ? -1 : a.z > b.z ? 1 : a.id - b.id)); // cars first, the land last: what they hide is never worked out
     this.defaultLamp(); this.resize();
   }
   /** Start where it ran well last time. The very first time a phone starts one step below the best and climbs: nobody minds a picture that gets sharper. */
   private remember(): void {
-    if (this.cheap || navigator.webdriver) return; if (!this.desk) this.scale = .8; try { /* in a frame without rights even the question for localStorage throws */ const [q, k] = (localStorage.getItem(KEPT) ?? '').split(' '), n = +k; if (['low', 'medium', 'high', 'ultra'].includes(q) && n >= .6 && n <= 1 && (q !== 'ultra' || this.desk)) { this.level = q as Quality; this.scale = n; } } catch { /* private window */ }
+    if (this.cheap || budget.plain || navigator.webdriver) return; if (!this.desk) this.scale = .8; try { /* in a frame without rights even the question for localStorage throws */ const [q, k] = (localStorage.getItem(KEPT) ?? '').split(' '), n = +k; if (['low', 'medium', 'high', 'ultra'].includes(q) && n >= .6 && n <= 1 && (q !== 'ultra' || this.desk)) { this.level = q as Quality; this.scale = n; } } catch { /* private window */ }
   }
   private mk: (n: number) => THREE.WebGLRenderTarget;
   private defaultLamp(): void {

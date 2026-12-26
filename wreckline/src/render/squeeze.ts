@@ -6,6 +6,7 @@
  *   one line through all four channels (8 places, 192 steps of colour), or one channel by itself and a line through the other three (4 places each, 48 steps). Our four channels are often four different things.
  * What comes out is looked at once (`proof`): a driver that gets it wrong gets ordinary pictures in half the size instead.
  */
+import { budget } from '../core/tier';
 const VS = `#version 300 es
 void main(){ gl_Position=vec4(vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.,0.,1.); }`;
 const FS = `#version 300 es
@@ -70,7 +71,7 @@ export class Squeeze {
   private out: WebGLTexture | null = null; private W = 0; private H = 0; private fb: WebGLFramebuffer; private vao: WebGLVertexArrayObject; private px = new Uint32Array(0); private row = new Uint32Array(0);
   /** Set when a driver was seen to read them wrong: nobody tries again. */ static wrong = false;
   /** null = this device cannot read such pictures. */
-  static make(gl: WebGL2RenderingContext): Squeeze | null { if (HALF || Squeeze.wrong || typeof gl.getExtension !== 'function' || !gl.getExtension('WEBGL_compressed_texture_astc')) return null; try { return new Squeeze(gl); } catch (e) { console.warn('plain pictures:', (e as Error).message); return null; } }
+  static make(gl: WebGL2RenderingContext): Squeeze | null { if (HALF || budget.plain || Squeeze.wrong || typeof gl.getExtension !== 'function' || !gl.getExtension('WEBGL_compressed_texture_astc')) return null; try { return new Squeeze(gl); } catch (e) { console.warn('plain pictures:', (e as Error).message); return null; } }
   /** Loading is over: the shared program goes, as soon as the last job is done. */
   static end(): void { over = true; Squeeze.free(); }
   private static free(): void { if (!kit || users || !over) return; const { gl } = kit; gl.deleteTexture(kit.lut); gl.deleteProgram(kit.prog); for (const p of Object.values(kit.look)) gl.deleteProgram(p); kit = null; }

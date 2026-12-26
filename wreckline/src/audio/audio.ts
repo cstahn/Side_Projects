@@ -54,7 +54,7 @@ class Audio implements AudioDebug, Desk {
   private track: Track = 'none'; private level = 0.3; private warp = 1; private car: EngineState | null = null; private carVoice = 'muscle'; private near: OtherCar[] = []; private lastT = 0; private broken = false; private planAt = 0; private planned = false; private road = -99; private hush = 0; private missing = new Set<string>(); private stall = 0; private bedAt = 1; private wasSlow = 1; private sag = new Sag(); /** Has run at least once, so it may start again without a tap. */ private woken = false; private muted = false;
 
   constructor(private g: Game, private opt: AudioOptions) {
-    try { this.open(); } catch (e) { this.fail(e); }
+    if (budget.plain) this.broken = true; /* no sound at all: this phone has closed the page again and again */ else try { this.open(); } catch (e) { this.fail(e); }
     if (opt.auto !== false) this.wire = new Wiring(g, this, () => this.eng);
     if (typeof window !== 'undefined' && this.ctx && !opt.offline) {
       // iOS only starts sound from a real tap, and takes it away after a phone call or Siri. Any touch brings it back.

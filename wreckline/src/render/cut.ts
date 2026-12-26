@@ -9,6 +9,7 @@
  * The planes come from the very matrix the graphics chip cuts with (also the slanted one of the road mirror), so what is left out here would have been thrown away there: no picture changes.
  */
 import * as THREE from 'three';
+import { budget } from '../core/tier';
 
 /** Side of a square in metres. */ export const SQUARE = 40;
 /** Metres that flags and leaves move out of their box in a storm (midnight.ts), with a little to spare. */ const SWAY = .8;
@@ -35,11 +36,12 @@ export function cutUp(g: THREE.BufferGeometry, counts: readonly number[]): Cut {
 // ------------------------------------------------------------------ drawing
 const START = new Int32Array(1024), COUNT = new Int32Array(1024); /** Ranges waiting for the next draw call, in indices, and what they add up to. */ let waiting = 0, total = 0;
 interface Multi { multiDrawElementsWEBGL(mode: number, counts: Int32Array, co: number, type: number, offs: Int32Array, oo: number, n: number): void }
+const multi = (gl: WebGL2RenderingContext): Multi | null => (budget.plain ? null : (gl.getExtension('WEBGL_multi_draw') as Multi | null));
 const hooked = new WeakMap<object, { multi: Multi | null }>();
 /** three.js knows one range per mesh. This stands between it and the graphics chip and turns the one call for a cut piece into a call with all its ranges. */
 export function cutHook(r: THREE.WebGLRenderer): void {
-  const gl = r.getContext() as WebGL2RenderingContext; if (hooked.has(gl)) return; const h = { multi: gl.getExtension('WEBGL_multi_draw') as Multi | null }, one = gl.drawElements; hooked.set(gl, h);
-  r.domElement?.addEventListener?.('webglcontextrestored', () => { h.multi = gl.getExtension('WEBGL_multi_draw') as Multi | null; });
+  const gl = r.getContext() as WebGL2RenderingContext; if (hooked.has(gl)) return; const h = { multi: multi(gl) }, one = gl.drawElements; hooked.set(gl, h);
+  r.domElement?.addEventListener?.('webglcontextrestored', () => { h.multi = multi(gl); });
   gl.drawElements = function (mode: number, count: number, type: number, off: number): void {
     const n = waiting; waiting = 0; if (!n || count !== total) { one.call(gl, mode, count, type, off); return; } const b = type === gl.UNSIGNED_INT ? 4 : 2; if (!h.multi) { for (let i = 0; i < n; i++) one.call(gl, mode, COUNT[i], type, START[i] * b); return; }
     for (let i = 0; i < n; i++) START[i] *= b; h.multi.multiDrawElementsWEBGL(mode, COUNT, 0, type, START, 0, n);

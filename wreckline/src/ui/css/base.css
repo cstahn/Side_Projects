@@ -40,6 +40,8 @@
 #ui .pl::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: var(--r); background: var(--glass); box-shadow: var(--rim); }
 /* in the menus the picture behind stands still enough to blur it; never while driving */
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { #ui .scr .pl::before { background: rgba(14,16,21,.62); -webkit-backdrop-filter: blur(16px) saturate(1.2); backdrop-filter: blur(16px) saturate(1.2); } }
+/* After a phone has closed the page (core/tier.ts): glass that blurs costs a picture of its own per pane, so it is plain there */
+html[data-light] #ui :is(.ph-bar, .ph-tools), html[data-light] #ui .scr .pl::before { background: rgba(14,16,21,.88); -webkit-backdrop-filter: none; backdrop-filter: none; }
 #ui .bar { position: relative; height: .4rem; background: rgba(var(--line),.16); border-radius: 1rem; overflow: hidden; }
 #ui .bar > i { position: absolute; inset: 0; background: rgb(var(--ink)); transform-origin: left; transform: scaleX(0); }
 #ui .digits { display: inline-flex; font-family: var(--fd); line-height: 1; }
