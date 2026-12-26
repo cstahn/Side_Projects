@@ -50,7 +50,7 @@ The marks and quotes above are from **before** the repairs. Numbers in the last 
 | racer | Rockets without a warning or a name | Every one is announced; a big red plate "Rocket! Swerve" with an arrow | 20 races and 20 bouts: 149 rockets, 46 hits, all announced, all with a name |
 | first | The car was moved on its own after 2.4 s against a wall | Never while it stands on its wheels; help only after 8 s, with a message | test |
 | crasher, racer | Fire and smoke in the lane | Fire ahead rises off the road, smoke of rivals is thin | bangs right in the lane in 12 minutes of Rush: 14 -> 3 |
-| racer | GRAND FINALE buried the crossing, the bowling ball rolled out of sight | The finale lands beyond the way or on rivals; the ball drops in front of the bonnet | ball in the picture until it hits: 70 -> 90 % |
+| racer | GRAND FINALE buried the crossing, the bowling ball rolled out of sight | The finale lands beyond the way or on rivals; the ball drops in front of the bonnet | ball in the picture until it hits: 70 -> 90 % when it was built, 74 % upright and 81 % wide in the last full run (one red test) |
 | phone | Rockets flew through petrol stations | A rocket aimed at an open house goes off there | 83 of 84 stations, car washes and scaffolds fell within two rockets |
 | phone | Safari's engine took about 150 MB more than with v0.3.1 after half a minute of play | **Open.** What the game itself holds differs by 7 MB only; the reason is not found yet | see `docs/RESUME-v0.4.md` |
 

@@ -9,7 +9,7 @@
 | Code | v0.4.0: everything is built, both rounds of repairs are in. Not delivered |
 | Playable link | https://claude.ai/artifact/UBpkQtW96rmRsX4NZrANC9 shows **v0.3.9**, the preview with only the new controls and the turning map (`docs/PREVIEW-v0.3.9.md`). The owner has not tried it yet |
 | Last finished release | `releases/total-loss-club-v0.3.1.html` |
-| Tests | full run on the frozen final copy (commit ea099bb) still going, result follows here |
+| Tests | Full run on a frozen copy of commit ea099bb (the game itself has not changed since): **2,140 passed, 7 failed**, 320 skipped (browser and scratch tests that need a switch). The five main browser files passed shortly before the last repairs: 328 of 328. Type check clean, map up to date |
 
 ## What v0.4 has that v0.3.1 has not
 1. **Controls:** nothing drives by itself. GAS held = gas, let go = the car rolls, double tap and hold = TURBO until it is empty or let go. A brake that comes on gently. The old way is a setting ("Automatic driving").
@@ -18,6 +18,19 @@
 4. **Turn banner** kept, and made honest: green = go on, yellow = let go of gas, red = brake.
 
 Plan and decisions: `docs/PLAN-v0.4.md`. How it works: `docs/ARCHITECTURE-v0.4.md`. What the testers found and what was repaired: `docs/PLAYTEST-ROUND-10-v0.4.md`.
+
+## The seven red tests
+None of them is a crash of the game. Not repaired because of the pause.
+
+| Test | What it says |
+|---|---|
+| ball-seen | The bowling ball stays in the picture in 74 % of the shots on the upright phone and 81 % on the wide one; 80 % wanted. The helper had measured 90 % before the last joining |
+| finale-way | GRAND FINALE in races: found a rival in 4 of 7 shots when one was in reach, too few for the test (arena 8 of 8) |
+| hands-robots | "Lifting matters": full gas with sliding all the time takes 207 s where the test wants over 223. Look at the limit first: sign and brake have changed since it was set |
+| race-playtest, R7 R8 | One free roam after a race: 105 m where at most 95 are allowed |
+| race-sign, by hand | One case in which the sign changes its mind in the middle of a corner |
+| sign-bends | One corner in the whole races where something breaks into the countdown |
+| third-read | A car brought by free roam is announced twice for the Tusk. Older than the last two rounds of repairs |
 
 ## First step on resume
 1. Ask the owner how v0.3.9 felt (questions below). The answer may change the controls.
