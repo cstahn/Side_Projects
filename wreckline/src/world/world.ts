@@ -38,6 +38,8 @@ import { Terrain } from './terrain';
 import { openness, type Openness } from './openness';
 import { headroom } from './headroom';
 import { hillsides } from './hillside';
+import { keepLots, makeLots } from './lots';
+import { kerbside, type KerbPlace } from './districts/kerbside';
 import { bendSigns } from './bends';
 import { decodeSteps, hashSteps, roundColliders, type MapSource } from './bake';
 import { DISTRICTS, joinGraphs, type DistrictModule } from './districts/index';
@@ -59,7 +61,7 @@ interface Chunk { mesh: THREE.Mesh; /** Its squares (render/cut.ts). */ cut: Cut
 interface Tile { minX: number; minZ: number; sil: THREE.Mesh | null; near: boolean; /** Reach of the holes in metres while the tile changes, for its houses and for its silhouette. 0 = no holes. */ grow: number; go: number }
 const REACH = [Math.log(290), Math.log(2100)] as const, clamp1 = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x);
 
-export interface BuiltMap { b: WorldBuilder; graph: LaneGraph; skyway: LaneGraph; terrain: Terrain; steam: V3[]; ms: number; /** Only in a baked map. */ sky?: Openness }
+export interface BuiltMap { b: WorldBuilder; graph: LaneGraph; skyway: LaneGraph; terrain: Terrain; steam: V3[]; ms: number; /** Only in a baked map. */ sky?: Openness; /** Only in a map built here: where the things that go up stand beside the roads. */ kerb?: KerbPlace[] }
 /** Fingerprint of the map sources, put in by vite.config.ts. A baked map with another fingerprint is ignored. */
 declare const __MAP_HASH__: string | undefined;
 const BAKED = import.meta.glob<string>('../../public/assets/map.bin', { query: '?url', import: 'default', eager: true });
@@ -73,9 +75,12 @@ export function* mapSteps(seed = 1203, districts: readonly DistrictModule[] = DI
   for (const d of districts) d.land?.(terrain); if (districts.some((d) => d.id === 'ring')) edgeLand(terrain); lap(); yield 0.05; go();
   for (const p of terrain.steps()) { lap(); yield 0.05 + p * 0.25; go(); } b.terrain = terrain; b.graph = graph;
   for (let i = 0; i < districts.length; i++) { steam.push(...districts[i].build(b, graph, new Rng(seed + i * 7919)).steam); lap(); yield 0.3 + (0.6 * (i + 1)) / districts.length; go(); }
-  if (districts.length > 1) bendSigns(b, graph, skyway); if (districts.length > 4) { meadows(b, graph, skyway); hillsides(b, graph, skyway); } /* needs the joined roads: a district alone ends in the middle of its streets */ clearLanes(b, graph); headroom(b); roundColliders(b.colliderDefs); b.bakeGround(); terrain.release(); lap(); return { b, graph, skyway, terrain, steam, ms };
+  const whole = districts.length > 4; let kerb: KerbPlace[] | undefined; if (whole) keepLots(b); /* the lots of the houses that fall: from here on they are taken. Not before the districts build: then they would throw other dice and the city would move */
+  if (districts.length > 1) bendSigns(b, graph, skyway); if (whole) { meadows(b, graph, skyway); hillsides(b, graph, skyway); makeLots(b); kerb = kerbside(b, graph, { ways: skyway, keep: sitesClear(districts) }); } /* needs the joined roads: a district alone ends in the middle of its streets */ clearLanes(b, graph); headroom(b); roundColliders(b.colliderDefs); b.bakeGround(); terrain.release(); lap(); return { b, graph, skyway, terrain, steam, ms, kerb };
 }
 
+/** Nothing new may stand in a crash site and 12 m round it, nor where its run-up starts: the medals are measured. */
+export const sitesClear = (districts: readonly DistrictModule[]): { x: number; z: number; r: number }[] => districts.flatMap((d) => d.data?.sites ?? []).flatMap((s) => [{ x: s.focus.x, z: s.focus.z, r: s.radius + 12 }, { x: s.launch.x, z: s.launch.z, r: 14 }, { x: s.ring.x, z: s.ring.z, r: 14 }]);
 /** Where roads of two districts overlap (arms leaving a junction side by side), a lamp post of one can stand in a lane of the other. Out it goes, with its light. */
 function clearLanes(b: WorldBuilder, g: LaneGraph): void {
   const O = { x: 0, y: 0, z: 0 }, D = { x: 0, y: 0, z: 0 }; for (let i = b.props.length - 1; i >= 0; i--) {
@@ -106,7 +111,7 @@ export class World implements IWorld {
     if (g.physics) { for (const n of terrain.colliderSteps(g.physics)) { this.stats.colliders = n; mark(); yield 0.6; go(); } let k = 0; for (const n of b.colliderSteps(g.physics)) { k = n; mark(); yield 0.65; go(); } this.stats.colliders += k; }
     const home = b.spawns.start?.pos ?? { x: 0, y: 0, z: 0 }; if (g.props) for (const _ of b.propSteps(g as Game)) { mark(); yield 0.68; go(); }
     if (g.props) (g.houses as { unfold?(b: WorldBuilder): void } | undefined)?.unfold?.(b); // houses that fall: into the same table, before the lamps are lit
-    this.glass = new ShopGlass(g, b.panes, b.lamps); if (g.props) (g.props as { glass?: ShopGlass }).glass = this.glass;
+    this.glass = new ShopGlass(g, b.panes, b.lamps, b.looks); if (g.props) (g.props as { glass?: ShopGlass }).glass = this.glass;
     const triangles = b.triangles;
     if (g.gfx) {
       const gfx = g.gfx; if (gfx.renderer) { cutHook(gfx.renderer as THREE.WebGLRenderer); this.press = new Press(gfx.renderer as THREE.WebGLRenderer); } this.root.name = 'world'; gfx.scene.add(this.root); this.root.add(terrain.root); this.fresh = true;

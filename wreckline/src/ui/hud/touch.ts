@@ -3,7 +3,7 @@
  * Steering: the stick appears under the thumb, only the sideways axis counts, and its base follows when the thumb goes too far, so changing direction is instant.
  * The right-hand buttons are one surface, its rules are in thumbs.ts: a thumb can roll from GAS to FIRE or BRAKE, or rest between GAS and DRIFT and hold both.
  *   GAS     the big one. Three looks: up (dark glass), GAS (lit), TURBO (full colour, a flame). The ring round it is the turbo that is left, in races three shots and outside them the slipstream. With "Automatic driving" it is TURBO alone.
- *   FIRE    above it: uses what is loaded (fire.ts)
+ *   FIRE    above it: uses what is loaded (fire.ts), and goes on shooting while it is held
  */
 import type { Game } from '../../core/contracts';
 import '../css/pads.css';
@@ -32,12 +32,12 @@ export class Touch {
   private ring = svg(`<svg class="pad-r" viewBox="0 0 100 100"><g class="r-one"><circle class="bg" cx="50" cy="50" r="45.500" pathLength="100"/><circle class="fg" cx="50" cy="50" r="45.500" pathLength="100" stroke-dasharray="0 200"/></g><g class="r-shots">${[0, 1, 2].map((i) => `<circle class="bg" cx="50" cy="50" r="45.500" pathLength="100" stroke-dasharray="29 200" transform="rotate(${i * 120 + 8} 50 50)"/><circle class="fg" cx="50" cy="50" r="45.500" pathLength="100" stroke-dasharray="0 200" transform="rotate(${i * 120 + 8} 50 50)"/>`).join('')}</g><circle class="slip" cx="50" cy="50" r="51.500" pathLength="100" stroke-dasharray="0 200"/></svg>`);
   private arcs = [...this.ring.querySelectorAll('.fg')]; private slipArc = this.ring.querySelector('.slip')!; private waits!: Flag; private ringE = el('i', 'pad-o'); private ringOn!: Flag; private ringQ = -1; /** The moment for the perfect drift, told by the sign (arrow.ts). */ hot!: Flag; private dash = [-1, -1, -1, -1, -1]; private ringCls = '';
   private actF: Flag; private L!: Layout; private arrowIds = new Map<number, number>(); private homeX = 0; private homeY = 0; private swap: 'none' | 'detonate' | 'reset' = 'none'; private more = el('small', 'pad-s'); private count = '';
-  private pads = {} as Record<Hold, Pad>; private burnF: Flag; private emptyF: Flag; private fireGone: Flag; private fire: FireLook; /** "Empty" is on the button for this long. */ private dryT = 0; private dry = false; private burnt = false; private keptFire = '';
+  private pads = {} as Record<Hold, Pad>; private burnF: Flag; private emptyF: Flag; private fireGone: Flag; private fire: FireLook; /** "Empty" is on the button for this long. */ private dryT = 0; private dry = false; private burnt = false;
   /** Times each control was used; the lessons read it. */ used = { steer: 0, gas: 0, turbo: 0, drift: 0 }; /** Seconds the big button has been held in this run. */ gassed = 0;
   readonly thumbs = new Thumbs({
     gas: (d, t, slid) => { this.g.input.touchGas(d, t, slid || this.g.modes.view.phase !== 'play'); /* pumping at the lights to keep the needle in the green is no double tap */ if (d) { this.used.gas++; if (this.g.input.pedal === 'turbo') { this.used.turbo++; if (this.dry) this.none(true); } } },
     hold: (id, d) => this.g.input.touchHold(id, d), pedal: () => (this.hands ? this.g.input.pedal : 'gas'),
-    fire: (again) => { const id = this.fire.id; if (!again) { this.keptFire = id; punch(this.pads.fire.root.querySelector('.pwr-i')!, 0.8, 160); } else if (id && id !== this.keptFire) return; /* what was picked up while the thumb lay here waits for a press of its own */ this.g.input.press('powerup'); },
+    fire: (again) => { if (again && !(this.g.weapons as { repeats?: boolean } | undefined)?.repeats) return; /* only the launcher goes on shooting: what was picked up while the thumb lay here waits for a press of its own */ if (!again) punch(this.pads.fire.root.querySelector('.pwr-i')!, 0.8, 160); this.g.input.press('powerup'); },
     big: () => { if (this.swap === 'none') return; this.g.input.press(this.swap); this.g.haptics.pulse(0.5, 20); },
     felt: (id, d) => { this.pads[id].on.set(d); if (!d) return; if (id === 'drift') this.used.drift++; this.restR = 0; this.g.haptics.pulse(0.15, 10); },
   });
@@ -102,14 +102,14 @@ export class Touch {
     p.lbl.textContent = k === 'gas' ? 'Gas' : k === 'turbo' ? 'Turbo' : k === 'reset' ? 'Reset' : 'Detonate'; p.root.querySelector('.ic')!.replaceWith(icon(k === 'gas' ? 'gas' : k === 'turbo' ? 'flame' : k === 'reset' ? 'reset' : 'burst')); p.root.classList.toggle('is-turbo', k === 'turbo');
   }
   /** There is no turbo. Said loudly after a double tap, quietly when a burn has used it up. */
-  private none(loud: boolean): void { this.dryT = 0.8; if (!loud) return; anim(this.ring, [{ opacity: 0.1 }, { opacity: 1 }], 260); this.g.haptics.pulse(0.3, 15); try { this.g.audio.play('ui_error', { vol: 0.5 }); } catch { /* sound is optional */ } }
+  private none(loud: boolean): void { this.dryT = 0.8; if (!loud) return; anim(this.ring, [{ opacity: 0.1 }, { opacity: 1 }], 260); this.g.haptics.pulse(0.3, 15); try { this.g.audio.play('turbo_dry', { vol: 0.8 }); } catch { /* sound is optional */ } }
   update(dt = 1 / 60): void {
     const s = this.g.settings.v, P = this.g.vehicles.player, T = this.thumbs, hands = this.hands;
     if (!this.visible) return; T.step(dt);
     if (s.steering === 'tilt') { this.tilt.check(); if (this.tilt.state === 'on') { const v = this.tilt.value(s.tiltSense); this.send(v); this.put(this.homeX, this.homeY, v); } }
     // GAS is useless in a wreck, so the button becomes the thing you need
     const V = this.g.modes.view, C = V.crash, R = V.race, w: typeof this.swap = C?.phase === 'crash' ? 'detonate' : !P.wrecked ? 'none' : V.mode === 'pileup' && !C ? 'detonate' : C ? 'none' : P.wreckTime > 0.5 ? 'reset' : 'none', b = this.pads.gas; this.rest(dt, V.phase !== 'play' || P.wrecked || (!!C && C.phase !== 'cruise'));
-    const armed = !P.wrecked && (!C || C.phase === 'cruise') && V.phase !== 'intro'; this.fireGone.set(!armed); T.show('fire', armed); this.fire.update(this.g, dt); if (T.gasOn && !P.wrecked && V.phase === 'play') this.gassed += dt;
+    const armed = this.fire.update(this.g, dt) && !P.wrecked && (!C || C.phase === 'cruise') && V.phase !== 'intro'; /* a duel with nothing in the pocket has no FIRE */ this.fireGone.set(!armed); T.show('fire', armed); if (T.gasOn && !P.wrecked && V.phase === 'play') this.gassed += dt;
     if (w !== this.swap) {
       this.swap = w; this.count = ''; b.root.classList.remove('is-detonate', 'is-reset', 'wait'); this.more.textContent = ''; if (w !== 'none') b.root.classList.add('is-' + w); this.face_(); T.show('brake', w !== 'detonate'); T.change(w !== 'none');
       const d = this.pads.drift, slow = !!C && w === 'detonate'; this.pads.brake.root.classList.toggle('gone', w === 'detonate'); d.lbl.textContent = slow ? 'Slow' : 'Drift'; d.root.querySelector('.ic')!.replaceWith(icon(slow ? 'clock' : 'drift'));   // time bends while the wreck flies

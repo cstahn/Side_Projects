@@ -8,6 +8,7 @@
  *   gone       which street furniture and shop windows broke when
  *   came       which parts of houses turned up when: a roof that sags, the ruin (world/houses.ts)
  *   giants     the moving nodes of set pieces that have been fired, only when they move
+ *   ball       the bowling balls of GUTTER BALL, both of them: place, size, turn (weapons/ball.ts writes and shows them)
  *   events     what set off sparks, glass, fire and noise. It is set off again when the tape gets there
  * All rings are made once, behind the loading bar. While driving nothing is allocated except the first time an entry of a list is used.
  */
@@ -16,20 +17,23 @@ import type { Dent, EventMap, Q4, V3, Vehicle, VehicleDef } from '../core/types'
 import type { Game } from '../core/contracts';
 import { PARTS } from '../render/midnight';
 import { DENT_RING } from '../vehicle/damage';
+import { BALL, BALL_TAPE } from '../weapons/ball';
 
 /** Notes per second of game time, how many are kept (18 s), vehicles in each. */ export const HZ = 30, FRAMES = 540, CARS = 40;
 /** Metres round the player: from here on a vehicle is on the tape, and from here on it is taken off again. */ export const REACH = 95, LEAVE = 112;
 /** 84 rigid and 96 light pieces, see props.ts. */ export const RIGID = 84, LOOSE = 180;
-export const DENTS = 3000, EVENTS = 1100, SPAWNS = 760, PIECES = 140, MOVES = 4800, NODES = 440, WHO = 512, GONES = 900, CAMES = 200;
+export const DENTS = 1400 /* four times what a crash with thirty cars needs */, EVENTS = 1100, /** Wrecks, blasts, houses, giants: what the film is about has a ring of its own, so that no shower of sparks pushes it out. */ DEAR = 200, SPAWNS = 760, PIECES = 140, MOVES = 4800, NODES = 440, WHO = 512, GONES = 900, CAMES = 200;
+/** Numbers of all balls in one note. */ export const BALLS = BALL.most * BALL_TAPE;
 const CF = 4, CI = 14, CB = 24, CU = 12, LI = 6, PI = 7, POS = 128; export const NONE = 0xffff;
 
 /** A vehicle as it was when it came on the tape. The real one may have been put away and used again since. */
 export interface Actor { uid: number; v: Vehicle; id: number; kind: Vehicle['kind']; def: VehicleDef; paint: number; paint2: number; glow: number; heavy: boolean; finish?: string }
 export interface Spawn { f: number; slot: number; uid: number; piece: unknown; kind: number; scale: number; r: number; g: number; b: number; dx: number; dy: number; dz: number }
 export interface Lost { f: number; slot: number; uid: number; part: number }
-export type Heard = 'impact' | 'scrape' | 'smash' | 'wreck' | 'glass' | 'explosion' | 'partGone' | 'land' | 'boostStart' | 'setPieceLanded' | 'setPieceFired' | 'burst';
+export type Heard = 'impact' | 'scrape' | 'smash' | 'wreck' | 'glass' | 'explosion' | 'partGone' | 'land' | 'boostStart' | 'setPieceLanded' | 'setPieceFired' | 'burst' | 'houseDown' | /** Half a second later, made by replay.ts for the ear. */ 'rumble';
+const RARE = new Set<Heard>(['wreck', 'explosion', 'houseDown', 'setPieceFired', 'setPieceLanded']);
 /** One event. The fields mean what they mean in EventMap; x, y, k = numbers in the order of the event. */
-export interface Note { f: number; kind: Heard; a: number; b: number; p: V3; n: V3; v: V3; x: number; y: number; k: number; by: number; s: string; m: string; big: boolean; o?: object }
+export interface Note { f: number; /** Running number: several things happen in one note. */ q: number; kind: Heard; a: number; b: number; p: V3; n: V3; v: V3; x: number; y: number; k: number; by: number; s: string; m: string; /** Blasts: s = size, m = look, w = kind, k = number in the chain. Houses: s = size, m = name, w = kind, k = which. */ w: string; big: boolean; o?: object }
 interface Mark { /** Which tape it belongs to: racers keep their number from run to run. */ gen: number; uid: number; id: number; seen: number; fixed: number; slot: number }
 type Marked = Vehicle & { _tape?: Mark };
 /** How a kind of piece in props.ts looks to the tape. */
@@ -51,20 +55,23 @@ export class Tape {
   readonly li = new Int16Array(FRAMES * LOOSE * LI); readonly lu = new Uint8Array(FRAMES * LOOSE); readonly pi = new Int16Array(FRAMES * PARTS * PI); readonly pu = new Uint8Array(FRAMES * PARTS);
   readonly dent = new Float32Array(DENTS * 8); readonly dentF = new Int32Array(DENTS); readonly dentUid = new Int32Array(DENTS); /** 0 dent, 1 dent in a wreck (goes deeper), 2 made whole again, 3 charred by a blast. */ readonly dentK = new Uint8Array(DENTS); dents = 0;
   readonly move = new Float32Array(MOVES * 12); readonly moveF = new Int32Array(MOVES); readonly moveN = new Int16Array(MOVES); readonly moveOn = new Uint8Array(MOVES); moves = 0; readonly nodes: Node[] = []; private last = new Float32Array(NODES * 13); private staged = new Set<Stage>();
+  /** The bowling balls: place round the player like the pieces, size, turn. */ readonly balls = new Int16Array(FRAMES * BALLS); private ball = new Float32Array(BALLS);
   readonly actors: (Actor | null)[] = new Array<Actor | null>(WHO).fill(null); private actor = 0; private uids = 1; private gen = 1; private slots: { v: Marked | null; uid: number; at: number; far: number }[] = Array.from({ length: CARS }, () => ({ v: null, uid: 0, at: NONE, far: 0 }));
-  readonly spawns: Spawn[] = []; spawned = 0; private uidOf = new Int32Array(LOOSE).fill(-1); readonly lost: Lost[] = []; losses = 0; readonly notes: Note[] = []; noted = 0;
+  readonly spawns: Spawn[] = []; spawned = 0; private uidOf = new Int32Array(LOOSE).fill(-1); readonly lost: Lost[] = []; losses = 0; private notes: Note[] = []; private noted = 0; private dear: Note[] = []; private dears = 0; private turn = 0;
   /** Props that broke and when; shop windows only when, because they are drawn in the order in which they broke. */ readonly gone = new Int32Array(GONES); readonly goneF = new Int32Array(GONES); gones = 0; private goneAt = 0; /** What appeared (props.came). */ readonly came = new Int32Array(CAMES); readonly cameF = new Int32Array(CAMES); cames = 0; private cameAt = 0; glassAt = 0; readonly glassF: number[] = []; /** How many were broken when the tape began. */ glassWas = 0;
   constructor(private g: Game) { this.listen(); }
-  get bytes(): number { let n = 0; for (const a of Object.values(this)) if (ArrayBuffer.isView(a)) n += a.byteLength; return n + (EVENTS + SPAWNS) * 200; }
+  get bytes(): number { let n = 0; for (const a of Object.values(this)) if (ArrayBuffer.isView(a)) n += a.byteLength; return n + (EVENTS + DEAR + SPAWNS) * 200; }
+  /** Everything that can still be heard, in the order in which it happened. */ get heard(): Note[] { const o: Note[] = [], f = this.start; for (const L of [this.notes, this.dear]) for (const n of L) if (n.f >= f && n.q >= this.from) o.push(n); return o.sort((a, b) => a.q - b.q); } /** What was noted before the last cut is not part of this film. */ private from = 0;
   /** Notes that can be played. */ get length(): number { return Math.min(this.n - this.first, FRAMES - 1); } /** The oldest of them. */ get start(): number { return this.n - this.length; }
   get seconds(): number { return this.length / HZ; }
 
   /** A new run, or the city stands whole again: what was before cannot be shown any more. */
   clear(): void {
-    this.first = this.n; this.odd = false; for (const s of this.slots) { s.v = null; s.at = NONE; } this.actors.fill(null); this.uidOf.fill(-1); this.staged.clear(); this.nodes.length = 0; this.moves = this.dents = this.spawned = this.losses = this.noted = this.gones = this.cames = 0;
+    this.first = this.n; this.odd = false; for (const s of this.slots) { s.v = null; s.at = NONE; } this.actors.fill(null); this.uidOf.fill(-1); this.staged.clear(); this.nodes.length = 0; this.from = this.turn; this.moves = this.dents = this.spawned = this.losses = this.noted = this.dears = this.gones = this.cames = 0;
     const T = this.props; this.goneAt = T?.gone.length ?? 0; this.cameAt = T?.came?.length ?? 0; this.glassAt = this.glassWas = T?.glass?.gone.length ?? 0; this.glassF.length = 0; this.gen++;
   }
   /** A ruin far away was rebuilt (props.rebuild): so many old entries have left the two lists. What is on the tape is younger than that and stays. */ forget(gone: number, came: number): void { this.goneAt = Math.max(0, this.goneAt - gone); this.cameAt = Math.max(0, this.cameAt - came); }
+  /** Entry i of the broken panes and holes has made room for a new one (shopglass.ts): those behind it have moved up. */ unglass(i: number): void { if (i >= this.glassAt) return; this.glassAt--; if (i < this.glassWas) this.glassWas--; else this.glassF.splice(i - this.glassWas, 1); }
   private get props(): PropsTape | null { const p = this.g.props as unknown as Partial<PropsTape>; return p?.rigid && p.gone ? (p as PropsTape) : null; }
   /** Can what happens now be shown later? Not the way there and not the bill. */
   private get live(): boolean { const g = this.g; if (!g.playing || this.off) return false; const c = g.modes?.view?.crash?.phase; return c === 'bill' || c === 'done' ? this.tail > 0 : c !== 'guide'; }
@@ -76,7 +83,7 @@ export class Tape {
     if (!this.live) return; const c = this.g.modes?.view?.crash?.phase ?? ''; if (c === 'crash') this.tail = HZ * 2.2; else if (c === 'bill' || c === 'done') this.tail -= .5; const me = this.g.vehicles?.player?.rig.repaired ?? 0; if (c === 'launch' && (this.phase !== c || me !== this.line)) this.clear(); /* on the line again, also straight out of a lost crash or half way down the run-up: the drive before is not part of this film */ this.phase = c; this.line = me;
     if ((this.odd = !this.odd)) return; const t = performance.now(), pl = this.g.vehicles?.player; if (!pl) return; const T = this.props; if (T && T.gone.length < this.goneAt) this.clear();
     const f = this.n, i = f % FRAMES, o = pl.pos; this.origin[i * 3] = o.x; this.origin[i * 3 + 1] = o.y; this.origin[i * 3 + 2] = o.z; this.time[i] = this.g.time.now; this.pile[i] = this.g.modes?.view?.crash?.cars ?? 0;
-    this.cars(f, i, o); if (T) this.loose(f, i, T); this.pieces(i); this.giants(f); this.n++;
+    this.cars(f, i, o); if (T) this.loose(f, i, T); this.pieces(i); this.giants(f); this.bowl(i); this.n++;
     const d = performance.now() - t; this.ms += (d - this.ms) * .02; if (this.g.gfx?.quality === 'low' && this.n > 300) { this.slowFor = this.ms > .6 /* 0.3 per step: every second one writes */ ? this.slowFor + 1 : 0; if (this.slowFor > 150) { this.off = true; this.clear(); } }
   }
 
@@ -123,6 +130,13 @@ export class Tape {
     const O = this.origin, I = this.li, o = at * LI, q = l.q, g = q.w < 0 ? -32767 : 32767; this.lu[at] = Math.min(254, shrink * 254); I[o] = clip((l.p.x - O[i * 3]) * POS); I[o + 1] = clip((l.p.y - O[i * 3 + 1]) * POS); I[o + 2] = clip((l.p.z - O[i * 3 + 2]) * POS); I[o + 3] = q.x * g; I[o + 4] = q.y * g; I[o + 5] = q.z * g;
   }
 
+  private bowl(i: number): void {
+    const B = this.ball, I = this.balls, O = this.origin, W = (this.g.weapons as { ball?: { note(o: Float32Array, at: number): void } } | undefined)?.ball; W?.note(B, 0);
+    for (let k = 0; k < BALLS; k++) { const c = k % BALL_TAPE, a = i * BALLS + k; I[a] = c < 3 ? clip((B[k] - O[i * 3 + c]) * POS) : c === 3 ? clip(B[k] * 8192) : B[k] * 32767; }
+  }
+  /** One note of the balls as weapons/ball.ts wrote it. */
+  bowled(i: number, o: Float32Array, at: number): void { for (let k = 0; k < BALLS; k++) { const c = k % BALL_TAPE, v = this.balls[i * BALLS + k]; o[at + k] = c < 3 ? v / POS + this.origin[i * 3 + c] : c === 3 ? v / 8192 : v / 32767; } }
+
   // ---------------------------------------------------------------- set pieces
   private giants(f: number): void {
     const S = (this.g.setpieces as unknown as { stages?: Stage[] })?.stages; if (!S) return; const o = this.g.vehicles.player.pos;
@@ -137,7 +151,7 @@ private numbers(n: Node): ArrayLike<number> { return n.at < 0 ? n.o.matrix.eleme
   private enrol(s: Stage): void { this.staged.add(s); for (const o of s.objs) o.traverse((n) => { const im = n as THREE.InstancedMesh, few = im.isInstancedMesh ? im.instanceMatrix.count : 0; for (let at = -1; at < (few <= 8 ? few : 0); at++) if (this.nodes.length < NODES) this.nodes.push({ o: n, at, f: s.p.phase === 'idle' ? -1 : -2, stage: s, was: new Float32Array(12), seen: n.visible }); }); }
 
   // ---------------------------------------------------------------- what happens
-  private note(kind: Heard, p: V3): Note { const e = (this.notes[this.noted++ % EVENTS] ??= { f: 0, kind, a: 0, b: 0, p: { x: 0, y: 0, z: 0 }, n: { x: 0, y: 0, z: 0 }, v: { x: 0, y: 0, z: 0 }, x: 0, y: 0, k: 0, by: 0, s: '', m: '', big: false }); e.f = this.n; e.kind = kind; e.p.x = p.x; e.p.y = p.y; e.p.z = p.z; e.a = e.b = 0; e.o = undefined; return e; }
+  private note(kind: Heard, p: V3): Note { const own = RARE.has(kind), L = own ? this.dear : this.notes, e = (L[own ? this.dears++ % DEAR : this.noted++ % EVENTS] ??= { f: 0, q: 0, kind, a: 0, b: 0, p: { x: 0, y: 0, z: 0 }, n: { x: 0, y: 0, z: 0 }, v: { x: 0, y: 0, z: 0 }, x: 0, y: 0, k: 0, by: 0, s: '', m: '', w: '', big: false }); e.f = this.n; e.q = this.turn++; e.kind = kind; e.p.x = p.x; e.p.y = p.y; e.p.z = p.z; e.a = e.b = 0; e.o = undefined; return e; }
   private near(p: V3, r = 150): boolean { const o = this.g.vehicles?.player?.pos; return this.live && !!o && Math.abs(p.x - o.x) + Math.abs(p.z - o.z) < r * 1.4; }
   private listen(): void {
     const ev = this.g.events, on = <K extends keyof EventMap>(k: K, f: (e: EventMap[K]) => void): void => { ev.on(k, f); }, put = (o: V3, a: V3): void => { o.x = a.x; o.y = a.y; o.z = a.z; };
@@ -146,7 +160,8 @@ private numbers(n: Node): ArrayLike<number> { return n.at < 0 ? n.o.matrix.eleme
     on('smash', (e) => { if (!this.near(e.pos)) return; const n = this.note('smash', e.pos); put(n.v, e.vel); n.x = e.value; n.y = e.force; n.s = e.type; n.m = e.material; n.big = e.big; n.by = e.instigator; });
     on('wreck', (e) => { if (!this.near(e.pos)) return; const n = this.note('wreck', e.pos); n.a = this.uid(e.victim); n.y = e.force; n.by = e.by; n.s = e.cause; });
     on('glass', (e) => { if (!this.near(e.pos, 90)) return; const n = this.note('glass', e.pos); put(n.v, e.vel); n.x = e.amount; });
-    on('explosion', (e) => { if (!this.near(e.pos, 300)) return; const n = this.note('explosion', e.pos); n.x = e.radius; n.y = e.power; n.by = e.instigator; });
+    on('explosion', (e) => { if (!this.near(e.pos, 300)) return; const n = this.note('explosion', e.pos); n.x = e.radius; n.y = e.power; n.by = e.instigator; n.s = e.size ?? ''; n.m = e.look ?? ''; n.w = e.kind ?? ''; n.k = e.chain ?? 0; });
+    on('houseDown', (e) => { if (!this.near(e.pos, 300)) return; const n = this.note('houseDown', e.pos); n.x = e.power; n.k = e.id; n.by = e.by; n.s = e.size; n.m = e.name; n.w = e.kind; });
     on('partGone', (e) => { if (!this.near(e.pos, 90)) return; const n = this.note('partGone', e.pos); put(n.v, e.vel); n.a = this.uid(e.v); n.k = e.part; });
     on('land', (e) => { if (!this.near(e.v.pos, 90)) return; const n = this.note('land', e.v.pos); n.a = this.uid(e.v); n.x = e.impact; n.y = e.airTime; }); on('boostStart', (e) => { if (this.near(e.v.pos, 70)) this.note('boostStart', e.v.pos).a = this.uid(e.v); });
     on('setPieceLanded', (e) => { if (this.near(e.pos, 300)) { const n = this.note('setPieceLanded', e.pos); n.x = e.power; n.s = e.id; n.by = e.by; } }); on('setPieceFired', (e) => { if (this.near(e.pos, 300)) { const n = this.note('setPieceFired', e.pos); n.s = e.id; n.m = e.name; n.by = e.by; } });

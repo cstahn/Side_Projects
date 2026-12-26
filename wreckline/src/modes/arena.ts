@@ -135,7 +135,7 @@ export class Arena implements Rules {
   }
   private knows = false; private tips = 0; private tipT = 0; private waitT = 0;
   /** Which way round a car is being turned back, -1 or 1, while it is on the bank. */ private turn = new Map<number, number>();
-  /** THE BANK IS A TURNTABLE: whoever drives up it is led round in a tight bow and leaves it towards the middle with the speed they came with, by themselves and without a thumb. Before, a car with automatic gas climbed until it stood on its tail. nx, nz = outwards. */
+  /** THE BANK IS A TURNTABLE: whoever drives up it is led round in a tight bow and leaves it towards the middle with the speed they came with, by themselves and without a thumb (a player who drives by hand: with it). Before, a car with automatic gas climbed until it stood on its tail. nx, nz = outwards. */
   private swing(v: Vehicle, nx: number, nz: number, over: number, dt: number): void {
     const s = v.speed, vx = this.tv.x, vz = this.tv.z, hs = Math.hypot(vx, vz), out = hs > 0.1 ? (vx * nx + vz * nz) / hs : 0; if (v.fwdSpeed < -0.3 && Math.abs(v.input.steer) > 0.15) { this.turn.delete(v.id); return; } /* backing into somebody by thumb: the thumb decides */ if (v.wrecked || v.grounded < 1 || hs < 5 || out < -0.55) { if (over < 0.6 || out < -0.55) this.turn.delete(v.id); return; }
     let w = this.turn.get(v.id) ?? 0; if (!w) { const t = vx * -nz + vz * nx, st = v.input.steer * (v.fwdSpeed < 0 ? -1 : 1); w = Math.abs(t) > hs * 0.12 ? (t > 0 ? 1 : -1) : Math.abs(st) > 0.15 ? (st > 0 ? 1 : -1) : (v.fwd.x * -nz + v.fwd.z * nx) > 0 ? 1 : -1; this.turn.set(v.id, w); }
@@ -148,12 +148,12 @@ export class Arena implements Rules {
       const v = f.v, dx = v.pos.x - O.x, dz = v.pos.z - O.z, u = Math.hypot(dx / O.rx, dz / O.rz), over = u > 1 ? (1 - 1 / u) * Math.hypot(dx, dz) : 0; if (over < 0.4) { this.hangT.set(v.id, 0); this.turn.delete(v.id); continue; }
       let nx = dx / (O.rx * O.rx), nz = dz / (O.rz * O.rz); const l = Math.hypot(nx, nz); nx /= l; nz /= l; const k = clamp((over - 3) / 6, 0, 1.8);
       v.body.linvel(this.tv); if (this.tv.y > 7 && v.grounded > 0) { const q = 1 - (Math.min(1, 9 * dt) * (this.tv.y - 7)) / this.tv.y, o = (this.tv.x * nx + this.tv.z * nz) * (1 - q); this.tv.y *= q; this.tv.x -= nx * o; this.tv.z -= nz * o; v.body.setLinvel(this.tv, true); } // the bank is a wall for heavy cars, not a ramp
-      this.swing(v, nx, nz, over, dt); if (this.turn.has(v.id) && over < 9 && v.speed > 5) { this.hangT.set(v.id, 0); continue; }
+      const free = f.you && !!(v as Car).hand && Math.abs(v.input.steer) <= 0.15; /* by hand the thumb is the wheel here as well: no thumb, no turntable. The bank only takes the way out and lets the car roll back down */ if (free) this.turn.delete(v.id); else this.swing(v, nx, nz, over, dt); if (this.turn.has(v.id) && over < 9 && v.speed > 5) { this.hangT.set(v.id, 0); continue; }
       if (k > 0) { const out = Math.max(0, this.tv.x * nx + this.tv.z * nz), push = Math.min(out + 4, (k * 26 + out * k * 5) * dt); this.tv.x -= nx * push; this.tv.z -= nz * push; if (over > 12 && this.tv.y > 0) this.tv.y *= 1 - 4 * dt; v.body.setLinvel(this.tv, true); }
-      if (v.wrecked) continue; if (k > 0 && v.fwd.x * nx + v.fwd.z * nz > -0.35) { // the wall also turns the nose: along it at first, then back down to the others
+      if (v.wrecked) continue; if (k > 0 && !free && v.fwd.x * nx + v.fwd.z * nz > -0.35) { // the wall also turns the nose: along it at first, then back down to the others
         const tx = -nz, tz = nx, s = v.fwd.x * tx + v.fwd.z * tz < 0 ? -1 : 1, e = wrapPi(headingOf(tx * s - nx * 0.75, tz * s - nz * 0.75) - headingOf(v.fwd.x, v.fwd.z)); v.body.angvel(this.tv); this.tv.y += (clamp(e * 4, -3.4, 3.4) - this.tv.y) * Math.min(1, 6 * dt * Math.min(1, k + 0.35)); v.body.setAngvel(this.tv, true);
       }
-      const slow = over > 3 && (v.speed < 4 || v.up.y < 0.4 || over > 12), t = slow ? (this.hangT.get(v.id) ?? 0) + dt : 0; this.hangT.set(v.id, t); if (t < (over > 12 ? 0.6 : 1.1)) continue; this.hangT.set(v.id, 0); const s = f.you ? this.spot() : this.quiet(v); this.m.place(v, s, s.speed); if (f.you) g.camera.cut();
+      const slow = over > 3 && (v.speed < 4 || v.up.y < 0.4 || over > 12), t = slow ? (this.hangT.get(v.id) ?? 0) + dt : 0; this.hangT.set(v.id, t); if (t < (over > 12 ? 0.6 : free ? 1.6 : 1.1)) continue; this.hangT.set(v.id, 0); const s = f.you ? this.spot() : this.quiet(v); this.m.place(v, s, s.speed); if (f.you) g.camera.cut();
     }
   }
   /** What an enemy is worth to the arrow, in metres: near, and in front of the bonnet (of the tail, going backwards). Beside it they count two and a half times as far, behind it four times; the leader, when that pays, a little nearer. */

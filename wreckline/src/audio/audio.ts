@@ -35,7 +35,7 @@ import { Wiring, type Desk } from './wiring';
  * Mixing desk, set by measuring scenes with tools/audio/record.mjs and listen.py. Driving sits near -16 LUFS, a pile-up near -14, and the first hit of a crash
  * run stands 7 dB above the run-up. Peaks stay under 0.9, and the limiter only works in pile-ups (5 dB at most).
  */
-export const LEVEL = { world: 1.9, own: 0.62, traffic: 0.75, air: 0.42, ui: 0.6, music: 0.48, echo: 0.42, pipe: 0.5, fat: 0.5 };
+export const LEVEL = { world: 1.9, own: 0.74 /* v0.4: the driver governs the speed by ear, so his engine stands 1.5 dB nearer */, traffic: 0.75, air: 0.42, ui: 0.6, music: 0.48, echo: 0.42, pipe: 0.5, fat: 0.5 };
 
 /** What comes out of the compressor all crashes share. */ const CRASH = 0.88;
 
@@ -151,6 +151,8 @@ class Audio implements AudioDebug, Desk {
   }
   /** Something is about to be heard: have it ready. */
   soon(f: FileId): void { if (this.live && this.loud) this.bank.ask(f); }
+  /** How far a chain of bangs has come, 0..1: engine, street and music make room for it, a little more with every bang. */
+  aside(k: number): void { const r = this.voices?.roof; if (r) r.hush = Math.max(r.hush, clamp01(k)); }
   energy(e: number): void { this.level = e; }
   snap(e: number): void { this.level = e; this.tune?.snap(e); }
   tint(t: Tint): void { if (this.tune) this.tune.tint = t; }

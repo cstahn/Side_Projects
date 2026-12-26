@@ -11,6 +11,7 @@
  */
 import type { DistrictId, ModeId } from '../core/types';
 import type { ISave, RunResult, SaveData } from '../core/contracts';
+import { gearNews } from '../weapons/gear';
 
 // ------------------------------------------------------------------ levels
 export const MAX_LEVEL = 60;
@@ -311,7 +312,7 @@ export function applyRun(save: ISave, result: RunResult, opts: { eventId?: strin
   d.scrap += result.scrap; d.notoriety += result.notoriety;
   // the level counts from this moment, whoever tells it: a badge must not say 2 while the garage still waits for it
   const got = checkUnlocks(save), wait = untold.get(save) ?? []; if (opts.later) { untold.set(save, [...wait, ...got]); return []; } untold.delete(save);
-  for (const u of [...wait, ...got]) if (!result.unlocked.includes(u.text)) result.unlocked.push(u.text);
+  for (const u of [...wait, ...got]) if (!result.unlocked.includes(u.text)) result.unlocked.push(u.text); for (const w of gearNews(save)) result.unlocked.push(`NEW WEAPON: ${w.name}`); /* beside the ladder: a level still brings its one thing */
   save.touch();
   return got;
 }

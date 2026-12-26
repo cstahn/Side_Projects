@@ -32,6 +32,8 @@ export const MERGE = {
   boom: { gap: 0.6, span: 2.5 },
   hit: { gap: 0.45, span: 1.5 },
   scrap: { gap: 1.2, span: 5 },
+  wall: { gap: 1.2, span: 5 },     // the walls of a house, one line for all of them
+  shot: { gap: 1.8, span: 6 },     // cars that one rocket after the other, one bowling ball or one barrage has wrecked
   emitEvery: 0.18,       // the HUD hears about a growing group at most this often (the pot itself is always up to date)
   heldEvery: 0.5,        // and about a held action (drift, air, slipstream) at most this often
 } as const;
@@ -48,7 +50,14 @@ export const PAY = {
   draft: 40, oncoming: 40, grind: 25,                       // per second
   setPieceFire: 1500, setPieceLand: 500, routeBreaker: 2.5, // a charge spent on something as big as a house: 3000 when it is down, and then what it hits
   boom: 60, boomPerMetre: 4, boomMax: 160, donut: 120,
+  weapon: 0.5,                                              // whatever a weapon does pays this share of what the same thing pays with the bumper: points, steps, turbo. Ramming always pays best
+  weaponForce: 2.5,                                         // ... of an ordinary ram (3 is the middle of 600 of them): how hard a rocket hits says nothing about the driver. Any higher, and a gentle ram would pay less
   tagMin: 12,                                               // smaller gains do not fly a number across the screen
+} as const;
+
+/** A HOUSE COMES DOWN (world/houses.ts), by size; XL = a petrol station. Points before the multiplier, share of a turbo bar, and what everybody hears. It is one new trick in the chain, its walls are another. */
+export const HOUSE = {
+  S: { pay: 150, boost: 0.15, say: 'PERMIT GRANTED' }, M: { pay: 350, boost: 0.25, say: 'UNDER NEW MANAGEMENT' }, L: { pay: 700, boost: 0.35, say: 'CLOSED FOR GOOD' }, XL: { pay: 1000, boost: 0.35, say: 'GRAND CLOSING' },
 } as const;
 
 /** Boost gifts, as a share of ONE full standard bar (boostMax 1). */

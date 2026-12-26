@@ -40,7 +40,7 @@ The pile-up is the score. Cars are counted under the bill, every fifth car up to
 
 | Site | Silver | Gold | Site | Silver | Gold |
 |---|---|---|---|---|---|
-| four-way | $180M | $380M | checkout-time | $190M | $370M |
+| four-way | $180M | $380M | checkout-time (v0.4, with the petrol station that falls) | $200M | $430M |
 | window-shopping | $230M | $480M | off-the-rails | $215M | $280M |
 | level-five | $180M | $350M | gravel-business | $245M | $360M |
 | off-ramp | $215M | $280M | wheel-of-misfortune | $190M | $450M |

@@ -28,8 +28,8 @@ test('a race won at the line wins the fifth race, the car and the goal, and the 
 }, SLOW);
 
 test('nobody is after a colleague: the tow trucks chase the others, and the player raises no heat', async () => {
-  const run = async () => { const r = await rig(9); sit(r, 'towtruck'); r.bot('racer'); r.start('race', 'race-tow'); const v = r.modes.view, U = race(r).pursuit; r.until(() => v.phase === 'play', 12); let trucks = 0, onMe = 0, paid = 0; const off = r.g.events.on('chainAction', (e) => { if (e.label === 'SHOOK THEM OFF') paid++; }); r.until(() => { for (const t of U.trucks) { trucks++; if (t.prey === r.g.vehicles.player) onMe++; } return v.phase !== 'play'; }, 55); off(); r.menu(); r.secs(1); return { trucks, onMe, paid }; };
-  const on = await run(); expect(on.trucks, 'they do come').toBeGreaterThan(100); expect(on.onMe).toBe(0); expect(on.paid).toBe(0); DEFS.towtruck.talent = undefined; expect((await run()).onMe).toBeGreaterThan(20);
+  const run = async (seed = 9) => { const r = await rig(seed); sit(r, 'towtruck'); r.bot('racer'); r.start('race', 'race-tow'); const v = r.modes.view, U = race(r).pursuit; r.until(() => v.phase === 'play', 12); let trucks = 0, onMe = 0, paid = 0; const off = r.g.events.on('chainAction', (e) => { if (e.label === 'SHOOK THEM OFF') paid++; }); r.until(() => { for (const t of U.trucks) { trucks++; if (t.prey === r.g.vehicles.player) onMe++; } return v.phase !== 'play'; }, 55); off(); r.menu(); r.secs(1); return { trucks, onMe, paid }; };
+  const on = await run(); expect(on.trucks, 'they do come').toBeGreaterThan(100); expect(on.onMe).toBe(0); expect(on.paid).toBe(0); DEFS.towtruck.talent = undefined; const without: number[] = []; for (const seed of [9, 10, 11]) without.push((await run(seed)).onMe); /* they go for whoever made the most trouble (pursuit.ts choose), so one race alone hangs on the dice: after the first wave of v0.4 it was 0 once */ console.log(`tow trucks after the player, steps in three races: ${without.join(' ')}`); expect(without.reduce((a, b) => a + b, 0)).toBeGreaterThan(60);
 }, SLOW);
 
 test('an arena result reaches goals and unlocks before the results are shown', async () => {

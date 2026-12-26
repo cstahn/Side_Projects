@@ -3,7 +3,7 @@ import { build, ram, yard, type Yard } from './houses-kit';
 import { drive } from '../tools/telemetry/harness';
 import { ABC, partMesh, SHAPES } from '../src/world/houseparts';
 import { HOUSE_KINDS, RECIPES, plan, type HouseKind } from '../src/world/houses-kinds';
-import { LOTS } from '../src/world/houses-list';
+import { HOUSES as LOTS } from '../src/world/houses-list';
 import { RULES, type House } from '../src/world/houses';
 import { HOUSE, RIGID } from '../src/world/props';
 
@@ -66,5 +66,5 @@ test('the board with the permit falls over by itself and leaves the house alone'
 
 describe('budgets', () => {
   test('two big houses at once: houses never have more than their share of the bodies, and a pile of other things keeps its own', async () => { const L = await yard(); const A = build(L, 'diner'), B = build(L, 'garage', 30, 0); for (let i = 0; i < 40; i++) L.props.debris('d_metal', { x: -30 + i * .4, y: 2, z: 30 }, { x: 0, y: 0, z: 0, w: 1 }, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }, 1); const mine = (): number => (L.props.loose as unknown as { on: boolean; house: boolean }[]).filter((r) => r.on && r.house).length, rest = (): number => L.props.loose.filter((r) => r.on).length; L.vs.place(L.car, { x: 60, y: 0, z: 60 }, 0, 0, true); let most = 0; for (const H of [A, B]) L.houses.strike({ x: H.info.pos.x, y: 1, z: -5 }, { x: 0, y: 0, z: 0 }, 9, 30, 1, 'blast'), L.houses.strike({ x: H.info.pos.x + 9, y: 1, z: -5 }, { x: 0, y: 0, z: 0 }, 9, 30, 1, 'blast'); L.run(3, () => { most = Math.max(most, mine()); }); expect(A.info.stage + B.info.stage).toBe(6); expect(most).toBeGreaterThan(3); expect(most).toBeLessThanOrEqual(HOUSE); expect(rest() - mine()).toBe(40); expect(RIGID).toBe(84); }, T);
-  test('104 houses at rest: one box each, no colliders per wall, nothing to do per step', async () => { const L = await yard(), n = L.p.world.colliders.len(), t0 = performance.now(); for (const s of LOTS) L.houses.place({ ...s, y: 0 }); const ms = performance.now() - t0, parts = L.houses.all.reduce((a, h) => a + h.to - h.from, 0); expect(LOTS.length).toBe(104); expect(L.p.world.colliders.len() - n).toBeLessThan(150); expect(parts).toBeLessThan(7500); expect(ms).toBeLessThan(600); L.vs.place(L.car, { x: 0, y: 0, z: 900 }, 0, 0, true); let sum = 0; for (let i = 0; i < 300; i++) { const a = performance.now(); L.houses.fixedUpdate(1 / 60); sum += performance.now() - a; } expect(sum / 300).toBeLessThan(.05); }, T);
+  test('all houses at rest: one box each, no colliders per wall, nothing to do per step', async () => { const L = await yard(), n = L.p.world.colliders.len(), t0 = performance.now(); for (const s of LOTS) L.houses.place({ ...s, y: 0 }); const ms = performance.now() - t0, parts = L.houses.all.reduce((a, h) => a + h.to - h.from, 0); expect(LOTS.length).toBeGreaterThan(100); expect(L.p.world.colliders.len() - n).toBeLessThan(150); expect(parts).toBeLessThan(7500); expect(ms).toBeLessThan(600); L.vs.place(L.car, { x: 0, y: 0, z: 900 }, 0, 0, true); let sum = 0; for (let i = 0; i < 300; i++) { const a = performance.now(); L.houses.fixedUpdate(1 / 60); sum += performance.now() - a; } expect(sum / 300).toBeLessThan(.05); }, T);
 });

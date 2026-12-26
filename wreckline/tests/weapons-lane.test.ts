@@ -1,0 +1,19 @@
+/** 'The lane is free': shots at 180 km/h on the real streets, at cars that drive ahead in the player's own lane. When the player gets there the lane has to be free, and the wreck may not be the player's end. */
+import { expect, test } from 'vitest';
+import type { V3, Vehicle } from '../src/core/types';
+import { Rng } from '../src/core/rng';
+import { arms } from './weapons-kit';
+
+const N = +(process.env.SHOTS ?? 200);
+test(`${N} shots at 180 km/h: 9 of 10 victims are out of the lane in time, at most 1 of 100 is the end of the shooter`, async () => {
+  const r = await arms(0, { city: true }), W = r.g.world, rng = new Rng(11), V = 50; let done = 0, out = 0, dead = 0, hit = 0, touch = 0, slow = 0; const A = { pos: { x: 0, y: 0, z: 0 } as V3, dir: { x: 0, y: 0, z: 0 } as V3 }, bad: string[] = []; let tries = 0;
+  while (done < N && tries++ < N * 12) {
+    const L = W.lanes[rng.int(0, W.lanes.length - 1)], ahead = rng.range(25, 75); if (L.len < ahead + 75) continue; const s0 = rng.range(4, L.len - ahead - 70), at = (s: number): { x: number; y: number; z: number; h: number } => { W.laneAt(L, s, A); return { x: A.pos.x, y: A.pos.y, z: A.pos.z, h: Math.atan2(-A.dir.x, -A.dir.z) }; };
+    const a = at(s0), b = at(s0 + ahead); if (Math.abs(Math.atan2(Math.sin(a.h - b.h), Math.cos(a.h - b.h))) > 0.12) continue; r.w.reset(); r.v.place(r.me, { x: a.x, y: a.y + 0.1, z: a.z }, a.h, V, true); const o: Vehicle = r.v.spawn(rng.pick(['sedan', 'hatch', 'taxi', 'van']), 'traffic', { x: b.x, y: b.y + 0.1, z: b.z }, b.h, { speed: 14 });
+    let s = s0; const c = { x: 0, z: 0 }, drive = (v: Vehicle, sp: number): void => { if (v.wrecked) return; const f = Math.hypot(v.vel.x, v.vel.z) || 1; void f; const n = W.nearestLane(v.pos, 12); if (!n) return; W.laneAt(L, Math.min(L.len, (v === r.me ? s : n.s) + 10), A); const h = Math.atan2(-(A.pos.x - v.pos.x), -(A.pos.z - v.pos.z)), e = Math.atan2(Math.sin(h - Math.atan2(-v.fwd.x, -v.fwd.z)), Math.cos(h - Math.atan2(-v.fwd.x, -v.fwd.z))); v.input.steer = Math.max(-1, Math.min(1, -e * 2.2)); v.input.throttle = v.fwdSpeed < sp ? 1 : 0; v.input.brake = 0; v.input.boost = false; };
+    r.auto.clear(); r.auto.set(r.me, (v) => { const n = W.nearestLane(v.pos, 12); if (n && n.lane === L) s = n.s; else s += V / 60; drive(v, V); }); r.auto.set(o, (v) => drive(v, 14)); r.run(0.05); if (!r.w.launch(r.me, { pos: { ...o.pos }, v: o })) { r.v.despawn(o); continue; } done++; r.log.length = 0; const h0 = r.me.health; let passed = false, near = 99;
+    r.run(4, () => { if (o.wrecked && !passed) { const dx = o.pos.x - r.me.pos.x, dz = o.pos.z - r.me.pos.z, on = dx * r.me.fwd.x + dz * r.me.fwd.z, side = Math.abs(dx * r.me.right.x + dz * r.me.right.z); near = Math.min(near, side + (on > 6 ? 99 : 0)); if (on < 2.5) { passed = true; c.x = side; c.z = o.pos.y - r.me.pos.y; } } return passed && r.me.wrecked; });
+    if (o.wrecked) hit++; const free = passed && (c.x > 2 || c.z > 1.5); if (free) out++; else bad.push(`${L.road} ${ahead.toFixed(0)}m side ${c.x.toFixed(1)} up ${c.z.toFixed(1)} ${o.wrecked ? '' : 'missed'} ${passed ? '' : 'not passed'} ${o.def.id}`); const met = r.of('impact').filter((e) => e.a === r.me || e.b === r.me), his = met.some((e) => e.a === o || e.b === o); if (his) touch++; if (r.me.wrecked) { const w = r.of('wreck').find((e) => e.victim === r.me)!; if (his || w.cause !== 'wall') dead++; bad.push(`WRECKED ${L.road} ${w.cause} ${his ? 'met the victim' : 'the driver of this test'}`); } void h0; if (r.me.speed < 40) slow++; r.v.despawn(o); r.w.reset(); if (r.me.wrecked) r.v.repair(r.me, 1);
+  }
+  console.log(JSON.stringify({ done, hit, out, dead, touch, slow }), bad.slice(0, 40).join('\n')); expect(done).toBe(N); expect(hit / done).toBeGreaterThan(0.9); expect(out / hit).toBeGreaterThanOrEqual(0.9); expect(dead).toBeLessThanOrEqual(Math.floor(N / 100));
+}, 240000);

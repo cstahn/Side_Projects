@@ -33,9 +33,9 @@ export class Sight {
   constructor(private g: WreckGame, private tape: Tape, private set: (f: number) => void, private moved: (node: number) => boolean) {}
   /** A new film. */
   load(): void {
-    this.drop(); const g = this.g as any, T = this.tape; for (let i = Math.max(0, T.noted - T.notes.length); i < T.noted; i++) { const n = T.notes[i % T.notes.length]; if (n.kind === 'setPieceFired' && n.f >= T.start) { if (!this.fired.has(n.s)) this.fired.set(n.s, n.f); this.first = Math.min(this.first, n.f); } }
+    this.drop(); const g = this.g as any, T = this.tape; for (const n of T.heard) { if (n.kind === 'setPieceFired') { if (!this.fired.has(n.s)) this.fired.set(n.s, n.f); this.first = Math.min(this.first, n.f); } }
     const v = g.modes?.view?.mode === 'pileup' ? (g.modes.rules?.pileup?.director?.veil as Veil | undefined) : undefined; if (v) { v.work(120); if (v.ready) this.veil = v; }
-    const p = g.props; if (p?.kinds && p.pos) for (let i = Math.max(0, T.gones - T.gone.length); i < T.gones; i++) { const k = T.gone[i % T.gone.length], h = p.kinds[p.type[k]]?.def.half as V3 | undefined, s = p.size[k]; if (!h || h.y * s < .9 || Math.max(h.x, h.z) * s < .7) continue; /* a post or a bin hides nothing */ M.compose(P.fromArray(p.pos, k * 4), Q.setFromAxisAngle(S.set(0, 1, 0), p.pos[k * 4 + 3]), S.set(s, s, s)); this.broke.push({ f: T.goneF[i % T.gone.length], b: box(M, { x: -h.x, y: 0, z: -h.z }, { x: h.x, y: h.y * 2, z: h.z }, '') }); }
+    const p = g.props; if (p?.kinds && p.pos) for (let i = Math.max(0, T.gones - T.gone.length); i < T.gones; i++) { const k = T.gone[i % T.gone.length], h = p.kinds[p.type[k]]?.def.half as V3 | undefined, s = p.size[k]; if (!h || h.y * s < .9 || Math.max(h.x, h.z) * s < .7) continue; /* a post or a bin hides nothing */ M.compose(P.fromArray(p.pos, k * 4), Q.setFromAxisAngle(S.set(0, 1, 0), p.pos[k * 4 + 3]), S.set(s, s, s)); const H = (g.houses?.all as { from: number; to: number; info: { id: number } }[] | undefined)?.find((q) => k >= q.from && k < q.to); this.broke.push({ f: T.goneF[i % T.gone.length], b: box(M, { x: -h.x, y: 0, z: -h.z }, { x: h.x, y: h.y * 2, z: h.z }, H ? 'house:' + H.info.id : '') }); }
   }
   /** Something was set off on this tape. */ get fallen(): boolean { return this.first < Infinity; }
   drop(): void { this.cars.clear(); this.falls.clear(); this.fired.clear(); this.broke.length = 0; this.veil = null; this.first = Infinity; }
@@ -65,7 +65,7 @@ export class Sight {
     const g = this.g, h = g.physics.ray(o, d, len, Layer.WORLD | Layer.SETPIECE | (street ? Layer.PROP : 0)), gone = h?.ref?.kind === 'setpiece' && this.fired.has(h.ref.id), floor = h && h.normal.y > .7 && (h.point.y < at.y + 1.5 || h.point.y < g.world.groundY(h.point.x, h.point.z) + 2.4); let best = h && !gone && !floor ? h.dist : len + 1;
     if (gone) { const w = g.physics.ray(o, d, len, Layer.WORLD); /* the collider lies where it fell */ if (w && !(w.normal.y > .7 && w.point.y < at.y + 1.5)) best = w.dist; }
     if (this.veil) { const v = this.veil.ray(o, d.x, d.y, d.z, Math.min(len, best), (_x, y) => y < at.y + .5); if (v >= 0) best = Math.min(best, v); }
-    for (const q of this.broke) if (f < q.f) { const t = meets(q.b, o, d, best); if (t >= 0) best = Math.min(best, t); }
+    for (const q of this.broke) if (f < q.f && !(but && q.b.id === but) /* its own walls hide no falling house */) { const t = meets(q.b, o, d, best); if (t >= 0) best = Math.min(best, t); }
     for (const b of this.traffic(f)) { if (Math.hypot(b.x - at.x, b.z - at.z) < b.r + 2) continue; const t = meets(b, o, d, best); if (t >= 0) best = Math.min(best, t); }
     for (const b of this.giants(f)) { if (b.id === but || Sight.airy(b)) continue; const t = meets(b, o, d, best); if (t >= 0) best = Math.min(best, t); }
     return best <= len ? best : -1;

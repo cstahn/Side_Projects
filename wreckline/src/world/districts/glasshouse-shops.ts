@@ -12,8 +12,9 @@ import { Rng } from '../../core/rng';
 import { headingOf } from '../../core/math';
 import { glow, mat, withMat, type Mat, type P2, type WorldBuilder } from '../builder';
 import { blockAt, own } from './glasshouse-ground';
-import { canvas, darken, lighten, mixCol, type, typeW, type GroundOpts } from './kit';
+import { darken, lighten, mixCol, type, typeW, type GroundOpts } from './kit';
 import { Led, Look, Pics, Screen, Shops, Skin, type AtlasRect } from './looks';
+import { hangAwning } from '../propdefs-fronts';
 import { boxW, boxWord, canBend, GAS, gasOf, mastSign, pipe, placeRng, shine, tallWord, tubes, tubeW, type Gas } from './neon';
 
 // ------------------------------------------------------------------ which windows are cut from the same picture
@@ -273,12 +274,8 @@ export class Shopfronts {
   private disc(x: number, y: number, z: number, r: number, m: Mat, n = 8, a0 = 0): void { this.shape(x, y, z, Array.from({ length: n }, (_, i) => [Math.cos(a0 + (i / n) * Math.PI * 2) * r, Math.sin(a0 + (i / n) * Math.PI * 2) * r] as const), m); }
   private ring(x: number, y: number, z: number, r: number, t: number, m: Mat, n = 8): void { for (let i = 0; i < n; i++) { const P = (k: number, R: number): V3 => ({ x: x - Math.cos((k / n) * Math.PI * 2) * R, y: y + Math.sin((k / n) * Math.PI * 2) * R, z }); this.b.quad(P(i, r - t), P(i, r), P(i + 1, r), P(i + 1, r - t), m); } }
   private cover(u: Unit, kind: Cover, y: number): void {
-    const b = this.b, l = u.l - 0.02, q = u.q + 0.02, A = canvas(darken(u.hue, 0.08)), under = canvas(darken(u.hue, 0.35)), B = canvas(0xd2ccbc), z0 = -0.14;
-    const roll = (x0: number, x1: number, m: Mat, p: readonly (readonly [number, number])[]): void => { for (let i = 0; i + 1 < p.length; i++) b.quad({ x: x0, y: p[i][0], z: p[i][1] }, { x: x1, y: p[i][0], z: p[i][1] }, { x: x1, y: p[i + 1][0], z: p[i + 1][1] }, { x: x0, y: p[i + 1][0], z: p[i + 1][1] }, m, 0, 0, x0 - x1, 1.4); };
-    const slope = [[y - 0.8, -1.4], [y - 0.62, -1.4], [y, z0]] as const, ends = (p: readonly (readonly [number, number])[]): void => { const [lo, hi] = [p[1], p[p.length - 1]]; { const k = b['sink']('world'); for (const x of [l, q]) { const s = x === l ? 1 : -1, n = b.vert(k, x, lo[0], lo[1], s, 0, 0, 0, 0, A, 0.9); b.vert(k, x, lo[0], hi[1], s, 0, 0, 1, 0, A, 0.7); b.vert(k, x, hi[0], hi[1], s, 0, 0, 1, 1, A, 1); s > 0 ? b.tri(k, n + 1, n, n + 2) : b.tri(k, n, n + 1, n + 2); } } b.until(60, () => b.quad({ x: q, y: lo[0] - 0.02, z: lo[1] }, { x: l, y: lo[0] - 0.02, z: lo[1] }, { x: l, y: hi[0] - 0.02, z: hi[1] }, { x: q, y: hi[0] - 0.02, z: hi[1] }, under, 0, 0, 3, 1, 0.7, 0.35)); };
-    if (kind === 'slope') { roll(l, q, A, slope); ends(slope); }
-    else if (kind === 'stripes') { const n = Math.max(7, Math.round(u.w / 1.3) * 2 + 1), w = (l - q) / n; b.det(() => { for (let i = 1; i < n; i += 2) b.quad({ x: l - i * w, y: slope[1][0] + 0.01, z: slope[1][1] - 0.01 }, { x: l - (i + 1) * w, y: slope[1][0] + 0.01, z: slope[1][1] - 0.01 }, { x: l - (i + 1) * w, y: slope[2][0] + 0.01, z: slope[2][1] - 0.01 }, { x: l - i * w, y: slope[2][0] + 0.01, z: slope[2][1] - 0.01 }, B); }); roll(l, q, A, slope); ends(slope); }
-    else if (kind === 'shell') { const p = [[y - 0.9, -1.15], [y - 0.68, -1.14], [y - 0.2, -0.8], [y, z0]] as const; roll(l, q, A, p); ends(p); }
+    const b = this.b, l = u.l - 0.02, q = u.q + 0.02, z0 = -0.14;
+    if (kind === 'slope' || kind === 'stripes' || kind === 'shell') hangAwning(b, l, q, y, z0, darken(u.hue, 0.08), kind === 'stripes' ? '_s' : kind === 'shell' ? '_r' : ''); // props: they come off
     else if (kind === 'canopy') { b.box((l + q) / 2, y - 0.16, -0.72, l - q, 0.16, 1.3, TRIM, { bottom: true, skipBack: true }); b.wall(l, -1.38, q, -1.38, y - 0.13, y - 0.09, u.way === 'paint' ? INK : LIT[u.gas]); b.det(() => { for (const x of [l - 0.3, q + 0.3]) b.beam(x, y, -1.2, x, y + 0.95, -0.1, 0.04, Look.metal); }); }
   }
   /** Outline of a trade in glass tube, about 1 m across, middle at x, y. */

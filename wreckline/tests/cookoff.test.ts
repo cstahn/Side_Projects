@@ -16,7 +16,7 @@ describe('wrecks', () => {
   });
   test('the car hops and loses its bonnet, a door and two wheels; it hisses before', async () => {
     const k = await kit(); sure(k); const c = k.car('sedan', 0, -40); k.run(0.3); wreck(k, c); let up = 0; k.run(3, () => { if (k.booms.length) up = Math.max(up, c.body.linvel().y); }); const gone = (a: number, b: number): number => { let n = 0; for (let i = a; i <= b; i++) if (c.parts[i] === PartState.Gone) n++; return n; };
-    expect(up).toBeGreaterThan(2); expect(up).toBeLessThan(5.5); expect(gone(3, 3)).toBe(1); expect(gone(5, 6)).toBeGreaterThanOrEqual(1); expect(gone(10, 13)).toBeGreaterThanOrEqual(2); expect(k.fx).toContain('snd water_hydrant');
+    expect(up).toBeGreaterThan(2); expect(up).toBeLessThan(5.5); expect(gone(3, 3)).toBe(1); expect(gone(5, 6)).toBeGreaterThanOrEqual(1); expect(gone(10, 13)).toBeGreaterThanOrEqual(2); expect(k.fx).toContain('snd fuse');
   });
   test('about six of ten wrecks, more of those that will be in the picture; a light one never', async () => {
     let seen = 0, past = 0, soft = 0; const N = 90; const k = await kit(); for (let i = 0; i < N; i++) for (const [z, f] of [[-40, 2], [40, 2], [-40, 0.5]] as const) { k.harm.reset(); const c = k.car('hatch', 0, z); k.vs.wreck(c, 1, 'ram', f); k.run(COOK.think + 0.05); if (k.harm.cook.fuses.length) { if (f < 1) soft++; else if (z < 0) seen++; else past++; } k.vs.despawn(c); }
@@ -42,7 +42,7 @@ describe('special loads', () => {
   });
   test('parked cars: hit hard they go up after a moment, pushed they sound the alarm; a row goes pop, pop, pop', async () => {
     const k = await kit(); k.props.add('parked_sedan', v3(0, 0, -20), 0); k.vs.place(k.me, v3(0, 0, 0), 0, 30, true); k.run(3); expect(k.booms.map((b) => b.radius)).toEqual([7]); expect(k.booms[0].t).toBeGreaterThan(COOK.parked[0]);
-    const q = await kit(); q.props.add('parked_sedan', v3(0, 0, -9), 0); q.vs.place(q.me, v3(0, 0, 0), 0, 8, true); q.run(4); expect(q.booms.length).toBe(0); expect(q.props.smashed).toBe(1); expect(q.fx).toContain('snd alarm');
+    const q = await kit(); q.props.add('parked_sedan', v3(0, 0, -9), 0); q.vs.place(q.me, v3(0, 0, 0), 0, 8, true); q.run(4); expect(q.booms.length).toBe(0); expect(q.props.smashed).toBe(1); expect(q.fx).toContain('snd alarm_a');
     const r = await kit(); for (let i = 0; i < 4; i++) r.props.add('parked_sedan', v3(5, 0, -30 - i * 6), 0); r.harm.blast(v3(5, 0.6, -27), 7, 9, 1); r.run(6); expect(r.booms.length).toBeGreaterThanOrEqual(4); expect(r.said[0]).toBe(3);
   });
 });

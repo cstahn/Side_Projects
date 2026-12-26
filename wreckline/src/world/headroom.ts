@@ -5,7 +5,7 @@
 import type { ColliderDef, PropPlacement, WorldBuilder } from './builder';
 
 /** Height of a plant and radius of its crown at scale 1, metres (tools/blender/map_nature.py). */
-const CROWN: Record<string, readonly [number, number]> = { tree: [7.6, 2.4], palm: [10.6, 3.2], pine_a: [11.6, 2.2], pine_b: [8, 1.8], pine_c: [15.5, 2.4], tree_oak: [7.2, 2.7], tree_cypress: [9, 0.9] };
+export const CROWN: Record<string, readonly [number, number]> = { tree: [7.6, 2.4], palm: [10.6, 3.2], pine_a: [11.6, 2.2], pine_b: [8, 1.8], pine_c: [15.5, 2.4], tree_oak: [7.2, 2.7], tree_cypress: [9, 0.9] };
 const CELL = 16, key = (x: number, z: number): number => (Math.floor(x / CELL) + 2048) * 4096 + Math.floor(z / CELL) + 2048;
 
 export function headroom(b: WorldBuilder): number {

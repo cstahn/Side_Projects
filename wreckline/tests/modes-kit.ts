@@ -12,6 +12,7 @@ import { createScore } from '../src/score/score';
 import { TimeWarp } from '../src/fx/timewarp';
 import { createWorld } from '../src/world/world';
 import { createProps } from '../src/world/props';
+import { createHouses } from '../src/world/houses';
 import { createSetPieces } from '../src/world/setpieces';
 import { createTasks } from '../src/tasks/tasks';
 import type { LaneGraph, RoadGraphDef } from '../src/world/lanes';
@@ -53,8 +54,8 @@ export interface Rig {
 }
 let ready: Promise<unknown> | null = null, one: (Rig & { renew(seed: number): void }) | null = null;
 /** The whole game without a picture. Building the city takes seconds, so a test file has one and every test gets it wiped clean. */
-export async function rig(seed = 3): Promise<Rig> { if (one) { one.renew(seed); return one; } return (one = await build(seed)); }
-async function build(seed: number): Promise<Rig & { renew(seed: number): void }> {
+export async function rig(seed = 3, /** With the houses that fall. Only counts for the first call in a test file. */ houses = false): Promise<Rig> { if (one) { one.renew(seed); return one; } return (one = await build(seed, houses)); }
+async function build(seed: number, withHouses = false): Promise<Rig & { renew(seed: number): void }> {
   await (ready ??= initRapier()); const events = new Events(), physics = new Physics(events), rng = new Rng(seed), time = { now: 0, real: 0, scale: 1, frame: 0 }, input = new FakeInput(), calls: string[] = [], sounds: string[] = [], hints: (string | null)[] = [], log: Rig['log'] = [];
   const warp = new TimeWarp({ v: { slowmo: true } } as never), noop = () => {};
   const g = {
@@ -66,21 +67,21 @@ async function build(seed: number): Promise<Rig & { renew(seed: number): void }>
   g.save.d.stats.runs = 9; g.save.d.found = ['an-old-find'];
   const I4 = { elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] };
   const gfx = { post: { fade: 0, wreck: 0 }, camera: { matrixWorld: I4, matrixWorldInverse: I4, projectionMatrix: I4, updateMatrixWorld: noop, position: { x: 0, y: 2, z: 0, set: noop }, up: { set: noop }, lookAt: noop, rotateX: noop, rotateY: noop, rotateZ: noop, fov: 50, updateProjectionMatrix: noop } };
-  (g as any).vehicles = createVehicles(g); (g as any).props = createProps(g); (g as any).setpieces = createSetPieces(g); (g as any).world = createWorld(g); (g as any).traffic = createTraffic(g); (g as any).tasks = createTasks(g); (g as any).score = createScore(g); (g as any).gfx = gfx; const rivals = createRivals(g); (g as any).rivals = rivals; const modes = new Modes(g); (g as any).modes = modes; const respawn = new Respawn(g);
+  (g as any).vehicles = createVehicles(g); (g as any).props = createProps(g); (g as any).setpieces = createSetPieces(g); if (withHouses) (g as any).houses = createHouses(g); (g as any).world = createWorld(g); (g as any).traffic = createTraffic(g); (g as any).tasks = createTasks(g); (g as any).score = createScore(g); (g as any).gfx = gfx; const rivals = createRivals(g); (g as any).rivals = rivals; const modes = new Modes(g); (g as any).modes = modes; const respawn = new Respawn(g);
   for (const k of ['record', 'raceLap', 'raceFinish', 'playerWrecked', 'playerReset', 'runEnd', 'toast'] as (keyof EventMap)[]) events.on(k, (e) => log.push({ k, e }));
   let ease: ((p: any) => void) | null = null, driver: ((dt: number) => void) | null = null, seedNow = seed; const robot = new Bot(g), bot = { id: 'bot', fixedUpdate: (dt: number) => (driver ? driver(dt) : robot.fixedUpdate(dt)), reset: () => robot.reset() }, cam = { id: 'cam', update: () => { const p = g.vehicles.player; g.gfx.camera.position.x = p.pos.x - p.fwd.x * 6; g.gfx.camera.position.z = p.pos.z - p.fwd.z * 6; } };
   const hands = { id: 'driver', fixedUpdate: () => { const p = g.vehicles.player; if (g.playing) { Object.assign(p.input, input.drive); input.brakes = (p as any).feel.brakes; if (ease) ease.call(g, p); else if (g.settings.v.autoDrive === false && dry(p as any, input)) input.spent(); } else { p.input.throttle = p.input.steer = 0; p.input.brake = 1; p.input.boost = p.input.drift = false; } } };
-  const S: GameSystem[] = [input, bot, hands, modes, respawn, g.world, g.traffic, rivals, g.tasks, g.vehicles, g.props, g.setpieces, g.score, cam]; let acc = 0;
+  const S: GameSystem[] = [input, bot, hands, modes, respawn, g.world, g.traffic, rivals, g.tasks, g.vehicles, g.props, g.setpieces, ...(withHouses ? [g.houses as unknown as GameSystem] : []), g.score, cam]; let acc = 0;
   /** The same steps in the same order as src/game.ts. */
   function startRun(mode: ModeId, id?: string): void {
-    rng.seed((seedNow = (seedNow * 48271) % 2147483647)); time.now = 0; acc = 0; (g as any).paused = false; (g as any).playing = true; const s = g.world.spawn('start'), p = g.vehicles.player; g.setpieces.restore(); g.props.restore(); g.vehicles.place(p, s.pos, s.heading, 25, true);
+    rng.seed((seedNow = (seedNow * 48271) % 2147483647)); time.now = 0; acc = 0; (g as any).paused = false; (g as any).playing = true; const s = g.world.spawn('start'), p = g.vehicles.player; g.setpieces.restore(); g.props.restore(); g.houses?.restore(); g.vehicles.place(p, s.pos, s.heading, 25, true);
     for (const y of S) y.reset?.(); modes.start(mode, id); g.camera.mode = 'chase'; input.flush(); (g.ui as any).screen = 'hud'; events.emit('runStart', { mode });
   }
   function endRun(): void { if (!g.playing) return; (g as any).playing = false; events.emit('runEnd', { mode: modes.view.mode }); (g.ui as any).screen = 'results'; }
   function step(): void { const dt = 1 / 60; for (const s of S) s.fixedUpdate?.(dt); physics.step(dt); for (const s of S) s.postPhysics?.(dt); if (g.playing) time.now += dt; }
   const r: Rig & { renew(seed: number): void } = {
     async thumb(on = true) { ease = on ? ((await import('../src/game')).WreckGame.prototype as any).easeCorner : null; (g as any).leanT = 0; (input as any).device = on ? 'touch' : 'keyboard'; Object.assign(g.settings.v, { autoDrive: on, steerHelp: on }); },
-    renew(sd) { void r.thumb(false); r.menu(); r.frame(3); driver = null; robot.enable(false); input.override = null; input.hands(); input.flush(); seedNow = sd; rng.seed(sd); calls.length = sounds.length = hints.length = log.length = 0; g.save.reset(); g.save.d.stats.runs = 9; g.save.d.found = ['an-old-find']; /* nobody's first drive and nobody's first free roam: those have rules of their own */ g.settings.v.routeHelp = undefined as never; (g.vehicles as any).setPlayerCar('rivet'); g.rivals.clear(); rivals.visitors = 3; modes.result = null; (modes as any).seen.clear(); modes.fromRoam = modes.fromMenu = false; (modes as any).session = null; modes.setGoal(null); g.setpieces.restore(); g.props.restore(); },
+    renew(sd) { void r.thumb(false); r.menu(); r.frame(3); driver = null; robot.enable(false); input.override = null; input.hands(); input.flush(); seedNow = sd; rng.seed(sd); calls.length = sounds.length = hints.length = log.length = 0; g.save.reset(); g.save.d.stats.runs = 9; g.save.d.found = ['an-old-find']; /* nobody's first drive and nobody's first free roam: those have rules of their own */ g.settings.v.routeHelp = undefined as never; (g.vehicles as any).setPlayerCar('rivet'); g.rivals.clear(); rivals.visitors = 3; modes.result = null; (modes as any).seen.clear(); modes.fromRoam = modes.fromMenu = false; (modes as any).session = null; modes.setGoal(null); g.setpieces.restore(); g.props.restore(); g.houses?.restore(); },
     robot,
     g, modes, respawn, input, rivals, calls, sounds, hints, log, warp, get crane() { return g.setpieces.list.find((x) => x.id === 'crane')!; }, start: startRun,
     frame(n = 1, real = 1 / 60) { for (let i = 0; i < n; i++) { time.real += real; time.frame++; time.scale = g.paused ? 0 : warp.update(real); acc += real * time.scale; while (acc >= 1 / 60 - 1e-9) { step(); acc -= 1 / 60; } for (const s of S) s.update?.(real * time.scale, real, 1); } },

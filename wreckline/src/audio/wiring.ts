@@ -1,5 +1,5 @@
 import { clamp, clamp01, damp } from '../core/math';
-import { PLAYER, type DistrictId, type ModeId, type PropMaterial, type V3, type Vehicle } from '../core/types';
+import { PLAYER, type DistrictId, type EventMap, type ModeId, type PropMaterial, type V3, type Vehicle } from '../core/types';
 import { Layer, type EngineState, type Game } from '../core/contracts';
 import { CAR_VOICE, Gearbox } from './gearbox';
 import type { Engines, OtherCar } from './engine';
@@ -7,11 +7,12 @@ import type { FileId } from './files';
 import type { Buzzer } from '../core/haptics';
 import { forceOf, Hits } from './hits';
 import { PLAIN, type Tint, type Track } from './music';
+import { sizeOf } from '../world/chain';
 
 const MATERIAL: Record<PropMaterial, string> = { wood: 'wood', metal: 'bin', glass: 'glass', plastic: 'plastic', concrete: 'concrete', fabric: 'cardboard', plant: 'foliage', water: 'splash', cardboard: 'cardboard' };
 /** The sound of a prop, from its name first and its material second. */
 export function propSound(type: string, m: PropMaterial, big: boolean): string {
-  const t = type.toLowerCase();
+  const t = type.toLowerCase(); if (/^house_|^balcony/.test(t)) return m === 'wood' ? 'timber' : m === 'metal' ? 'sheet' : m === 'glass' ? 'glass_big' : 'bricks'; // walls and what hangs on them
   if (/hydrant/.test(t)) return 'water_hydrant';
   if (/lamp|pole|post|light|signal|mast|pylon|bollard|meter|rail|scaffold/.test(t) && m === 'metal') return 'pole';
   if (/sign|board|fence|chair|shutter|gate|panel/.test(t) && m === 'metal') return 'sign_clang';
@@ -40,10 +41,13 @@ const TINTS: Record<DistrictId, Tint> = { glasshouse: PLAIN, rustwater: [1.12, 1
 const DAYLIGHT: Tint = [0.95, 0.9, 1.12, 1.12, 1.4];
 const UP: V3 = { x: 0, y: 1, z: 0 };
 
+/** Metres from which on a blast is only a dull thud, and how loud that is by size. */
+const FAR = 170, THUD = { S: 0.4, M: 0.7, L: 1, XL: 1.35 } as const;
+
 /** What audio.ts lets the wiring do. */
 export interface Desk {
   shot(name: string, pos: V3 | null, vol: number, rate: number, delay?: number, /** 0 dull .. 1 open */ tone?: number): void;
-  /** 0 open sky .. 1 in a tunnel. */ roof?(k: number): void; /** Music at this energy at once. */ snap?(e: number): void; tint?(t: Tint): void; /** This file is about to be needed. */ soon?(f: FileId): void;
+  /** 0 open sky .. 1 in a tunnel. */ roof?(k: number): void; /** Music at this energy at once. */ snap?(e: number): void; tint?(t: Tint): void; /** This file is about to be needed. */ soon?(f: FileId): void; /** Engine, street and music make room for a chain of bangs, 0..1. */ aside?(k: number): void;
   /** Seconds until the next beat of the music, or a fraction of one. */ beat(div?: number): number; /** Length of half a beat, in seconds. */ readonly half?: number;
   listener(pos: V3, fwd: V3, vel: V3): void; scale(s: number): void; engine(s: EngineState | null, voice: string): void; others(l: OtherCar[]): void; music(t: Track): void; energy(e: number): void;
 }
@@ -55,7 +59,7 @@ export interface Desk {
  */
 export class Wiring {
   private box = new Gearbox(); private scrape = 0; private others: OtherCar[] = []; private pool: OtherCar[] = []; private cars = new Map<number, { rpm: number; load: number; v: number; ahead: number }>(); private hits = new Hits((n, p, v, r, d, t) => this.a.shot(n, p, v, r, d, t)); private energy = 0.3; private heat = 0;
-  private near: Vehicle[] = []; private P = { x: 0, y: 0, z: 0 }; private F = { x: 0, y: 0, z: -1 }; private still = { x: 0, y: 0, z: 0 }; private slow = false; private scaleWas = 1; private slowAt = -99; private phase = ''; private crashPhase = ''; private paid = 0; private paidAt = 0; private medal = 0; private cover = 0; private coverTo = 0; private look = 0; private day = false; private missAt = -9; private putBack = false; private booms = 0; private boomT = 0; private passed = -1; private flameAt = 0; private cells = 0; private playing = false; private jingleAt = 0; private finished = false; private off: (() => void)[] = []; private dead = 0; private hornAt = 0; private boostAt = -9; private shown = ''; private rev = 0; private demo: EngineState = { rpm: 0.09, load: 0, gear: 0, speed: 0, boost: 0, skid: 0, scrape: 0, air: false, wet: 0 };
+  private near: Vehicle[] = []; private P = { x: 0, y: 0, z: 0 }; private F = { x: 0, y: 0, z: -1 }; private still = { x: 0, y: 0, z: 0 }; private slow = false; private scaleWas = 1; private slowAt = -99; private phase = ''; private crashPhase = ''; private paid = 0; private paidAt = 0; private medal = 0; private cover = 0; private coverTo = 0; private look = 0; private day = false; private missAt = -9; private putBack = false; private booms = 0; private boomT = 0; private passed = -1; private flameAt = 0; private cells = 0; private playing = false; private jingleAt = 0; private finished = false; private off: (() => void)[] = []; private dead = 0; private hornAt = 0; private boostAt = -9; private dryAt = -9; private shown = ''; private rev = 0; private demo: EngineState = { rpm: 0.09, load: 0, gear: 0, speed: 0, boost: 0, skid: 0, scrape: 0, air: false, wet: 0 };
   /** Set by audio.ts when somebody drives these by hand. */
   readonly manual = { engine: -9, others: -9, listener: -9, scale: -9, music: false, energy: -9 };
   constructor(private g: Game, private a: Desk, private eng: () => Engines | null) { this.listen(); }
@@ -79,8 +83,10 @@ export class Wiring {
     });
     on('partLoose', (e) => this.hits.add(e.v.pos, 0.06, { metal: 1, near: this.nearby(e.v.pos) })); on('partGone', (e) => this.hits.add(e.pos, 0.1, { metal: 1, near: this.nearby(e.pos) }));
     on('glass', (e) => this.hits.add(e.pos, 0.08, { glass: clamp(0.25 + e.amount * 0.6, 0.2, 1), near: this.nearby(e.pos) }));
-    on('explosion', (e) => { const big = e.radius > 13 || e.power > 16, t = this.g.time?.real ?? 0, busy = clamp01((this.booms *= Math.exp(-(t - this.boomT) / 1.6)) / 3), k = clamp(0.55 + e.radius / 26, 0.6, 1.15) * (1 - (big ? 0.15 : 0.5) * busy); this.boomT = t; this.booms += this.nearby(e.pos, 150); // the fire that runs through a pile sets off five a second: a few of them bang, the rest crackle
-      a.shot(big ? 'explosion_big' : 'explosion', e.pos, k, 1 + (big ? 0 : 0.18 * busy * Math.random()), 0, big ? 1 : 1 - 0.45 * busy * Math.random()); if (Math.random() > busy * 0.8) a.shot('debris', e.pos, 0.8 * k, 0.8, 0.7 + Math.random() * 0.5); if (big) a.shot('glass_big', e.pos, 0.7, 0.85, 0.12); this.heat = Math.min(1, this.heat + 0.15); });
+    on('explosion', (e) => this.blast(e));
+    on('shot', (e) => { const me = mine(e.v); if (e.id === 'ball') { a.soon?.('jobs'); return; } /* it speaks for itself: weapons/ball.ts */ a.shot('whistle', e.pos, me ? 1 : 0.6, 1); });
+    on('houseHit', (e) => { const q = this.hits.spread(this.nearby(e.pos)); if (q.vol) a.shot('breach', e.pos, 0.95 * q.vol, 0.94 + 0.12 * e.left, q.delay); if (e.by === PLAYER) this.heat = Math.min(1, this.heat + 0.05); }); on('houseDown', (e) => { if (e.by === PLAYER) this.heat = Math.min(1, this.heat + 0.3); }); // what it says while it falls comes from world/houses.ts, wall by wall
+    on('boostEnd', (e) => { const v = e.v; if (!mine(v) || v.wrecked) return; const now = this.g.time?.real ?? 0, dry = v.boost <= 0.06 && !(v as { shotMode?: boolean }).shotMode /* a race has three shots, one of them ends without the bar being empty */; if (now - this.boostAt < 0.35 && !dry) return; /* only touched */ if (dry && now - this.dryAt < 3) return; /* a robot lights every drop it gets */ if (dry) this.dryAt = now; a.shot(dry ? 'turbo_dry' : 'turbo_end', dry ? null : v.pos, dry ? 0.8 : clamp(0.4 + (now - this.boostAt) / 2, 0.55, 1), 1); if (dry) this.buzz?.play?.('dry'); });
     on('nearMiss', (e) => { if (!mine(e.v)) return; const t = this.g.time?.real ?? 0; if (this.passed === e.other.id && t - this.missAt < 1) return; /* heard when it happened, see passing(): this report comes a moment later */ this.missAt = t; a.shot('whoosh_near', e.other.pos, clamp(1.2 - e.gap * 0.2, 0.7, 1.15) * (e.oncoming ? 1.2 : 1), clamp(0.7 + e.v.speed / 110, 0.7, 1.4)); });
     on('land', (e) => { const me = mine(e.v), i = e.impact; if (i < 1.2 && e.airTime < 0.25) return; const hard = i > 9 || e.height > 4.5; a.shot(hard ? 'land_hard' : i > 3 || e.airTime > 0.45 ? 'land' : 'suspension', e.v.pos, (me ? 1 : 0.6) * clamp(0.4 + i / 14, 0.4, 1.1), e.v.def.handling.mass > 2000 ? 0.86 : 1); });
     on('boostStart', (e) => { const now = this.g.time?.real ?? 0, me = mine(e.v), since = me ? now - this.boostAt : 9; if (me) this.boostAt = now; else if (now < this.flameAt || Math.hypot(e.v.pos.x - this.P.x, e.v.pos.z - this.P.z) > 40) return; else this.flameAt = now + 1.4; /* eight rivals light up twice a second */ a.shot('boost_start', e.v.pos, (me ? 1 : 0.45) * clamp(0.35 + since / 2.5, 0.4, 1), 1); });
@@ -107,6 +113,28 @@ export class Wiring {
   private nearby(p: V3, full = 70): number { if (this.g.modes?.view?.mode === 'pileup') full = Math.max(full, 160); return clamp01(2 - Math.hypot(p.x - this.P.x, p.z - this.P.z) / full); }
   /** LAST SUPPER plays its tune in time, and in tune, with the music. */
   jingle(pos: V3): void { const now = this.g.time?.real ?? 0; if (now < this.jingleAt) return; const b = this.a.half ?? 0.23, w = this.a.beat(); this.jingleAt = now + 14 * b; for (const [t, n] of JINGLE) this.a.shot('musicbox', pos, 1, 2 ** (n / 12), w + t * b); }
+  /**
+   * A blast by its size and by how far away it is.
+   *   S  a pop, a transformer with its arc     M  a bang     L, XL  the big recordings, XL rolls away through the streets        near: a tear in front of it        far: only a dull thud
+   * In a chain (world/chain.ts) every bang is half a semitone higher and more open than the last one, and the street under it goes quiet, so that one waits for the next. Crash Mode sets its own fire off, five a second: a few of them bang, the rest crackle.
+   */
+  private blast(e: EventMap['explosion']): void {
+    const a = this.a, p = e.pos, look = e.look === 'none' && e.kind === 'rocket' ? 'firework' : e.look, /* 'none': the picture is left out because it would stand before the lens. It is heard all the same */ t = this.g.time?.real ?? 0, pile = this.g.modes?.view?.mode === 'pileup', size = e.size ?? sizeOf(e.radius), n = pile ? 1 : clamp(e.chain ?? 1, 1, 13), busy = clamp01((this.booms *= Math.exp(-(t - this.boomT) / 1.6)) / 3), d = Math.hypot(p.x - this.P.x, p.z - this.P.z), near = this.nearby(p, 150); this.boomT = t; this.booms += near; this.heat = Math.min(1, this.heat + 0.15 * Math.max(near, 0.2));
+    if (d > FAR && !pile) { a.shot('boom_far', p, THUD[size], size === 'S' ? 1.25 : size === 'M' ? 1.08 : 0.94); if (size === 'XL') a.shot('roll', p, 0.7, 0.92, d / 620 + 0.3); return; }
+    const big = size === 'XL' || e.radius > 13 || e.power > 16, k = clamp(0.55 + e.radius / 26, 0.6, 1.15) * (1 - (big ? 0.15 : n > 1 ? 0.22 : 0.5) * busy), up = 2 ** (((n - 1) * 0.5) / 12), tone = n > 1 ? clamp(0.8 + n * 0.04, 0, 1) : 1 - (big ? 0 : 0.45 * busy * Math.random()), late = d > 60 ? (d - 60) / 620 : 0; if (n > 1) a.aside?.((n - 1) / 5);
+    if (d < 60 && !(pile && busy > 0.5) && size !== 'S') a.shot('crack', p, clamp(0.62 + 0.05 * n + (big ? 0.2 : 0), 0, 1.1), (big ? 0.88 : 1) * up); // comes first, and only from close by
+    if (look === 'firework') { a.shot('firework', p, clamp(k * 1.05, 0.55, 1.1), (size === 'S' ? 1.2 : 1) * up, 0, tone); return; }
+    if (look === 'arc') a.shot('arc', p, 1, 0.95); if (size === 'S' && !big) { a.shot('pop', p, k * 1.05, up, 0, tone); return; }
+    const lit = e.kind === 'car' || e.kind === 'tanker'; if (lit && d < 140) a.shot('whoomp', p, k * (big ? 1.1 : 0.9), big ? 0.8 : up); /* the petrol takes, then it bangs */ a.shot(big ? 'explosion_big' : n > 1 ? 'bang_beat' : 'explosion', p, k, big ? 1 : up * (size === 'L' ? 0.88 : n > 1 ? 1 : 1 + 0.18 * busy * Math.random()), lit && !big ? 0.05 : 0, tone);
+    if (Math.random() > busy * 0.8) a.shot('debris', p, 0.8 * k, 0.8, 0.7 + Math.random() * 0.5); if (big) a.shot('glass_big', p, 0.7, 0.85, 0.12); if (size === 'XL') a.shot('roll', p, pile ? 0.7 : 1, 1, 0.55 + late);
+  }
+  /** What is about to be heard for the first time: a house in sight has its sounds unpacked before anybody reaches it. Twice a second. */
+  private lookT = 0; private arm = { id: '', n: 0 };
+  private ahead(real: number, p: Vehicle): void {
+    if ((this.lookT -= real) > 0) return; this.lookT = 0.5; const a = this.a, L = this.g.houses?.list; if (L) for (const h of L) if (h.stage < 3 && Math.abs(h.pos.x - p.pos.x) < 110 && Math.abs(h.pos.z - p.pos.z) < 110) { a.soon?.('fall'); break; }
+  }
+  /** One more shot on the roof: a click, and two taps in the hand when there was none left. */
+  private rack(): void { const L = this.g.weapons?.look?.(), A = this.arm; if (!L) { A.id = ''; return; } if (A.id === L.id && L.shots > A.n) { const dry = A.n === 0; this.a.shot('loaded', null, dry ? 1 : 0.55, dry ? 1 : 1.12); if (dry) this.buzz?.play?.('loaded'); } A.id = L.id; A.n = L.shots; }
   dispose(): void { for (const f of this.off) f(); this.off.length = 0; }
   reset(): void { this.scrape = 0; this.box.reset(); this.cars.clear(); this.hits.reset(); this.cover = this.coverTo = 0; }
 
@@ -156,7 +184,7 @@ export class Wiring {
       else { if (scale > 0.8) { this.slow = false; a.shot('slowmo_out', null, clamp(0.35 + (t - this.slowAt) / 8, 0.4, 1), 1); this.slowAt = t; this.buzz?.play?.('snapBack', 0.8); } } } // the pull of air starts with the way back up, so the punch lands when time runs at full speed again. A crash show drifts between a third and two thirds of full speed for ten seconds: that is one slow motion, not eight
     if (t - M.engine > 0.5 && p) {
       const voice = CAR_VOICE[p.def.id] ?? 'muscle';
-      if (live) { this.till(p, t); this.overhead(p, real); this.scrape = damp(this.scrape, 0, 9, real); const s = this.box.update(p, voice, dt, clamp01(g.sky?.w?.wet ?? 0), this.scrape < 0.03 ? 0 : this.scrape); a.engine(s, voice); this.hands(p, s); } else a.engine(this.showroom(p, real), voice);
+      if (live) { this.till(p, t); this.overhead(p, real); this.ahead(real, p); this.rack(); this.scrape = damp(this.scrape, 0, 9, real); const s = this.box.update(p, voice, dt, clamp01(g.sky?.w?.wet ?? 0), this.scrape < 0.03 ? 0 : this.scrape); a.engine(s, voice); this.hands(p, s); } else a.engine(this.showroom(p, real), voice);
     }
     if (t - M.others > 0.5) { this.gather(live, dt); a.others(this.others); }
     const E = this.eng(), w = g.sky?.w; if (E) { if ((w?.storm ?? 0) > 0.15) a.soon?.('thunder'); const out = g.paused ? 0.25 : 1, d = p && g.world?.lanes && g.playing ? g.world.districtAt(p.pos.x, p.pos.z) : 'glasshouse'; E.weather((w?.rain ?? 0) * out, clamp01((w?.storm ?? 0) * 0.9 + Math.max(0, (w?.wind ?? 0) - 0.35)) * out, (d === 'glasshouse' ? 1 : d === 'candy' ? 0.7 : d === 'rustwater' ? 0.6 : 0.15) * out); }

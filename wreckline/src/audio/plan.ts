@@ -12,14 +12,18 @@ for (const T of [CLIPS, LOOPS, ENGINES, ...Object.values(MUSIC).flatMap((m) => [
 
 /** Files with nothing above 11 kHz in them, and the ones the game plays dull anyway. */
 const LOW = new Set(['booms', 'boom2', 'loops']), DARK = new Set(['air', 'thunder', 'rain']);
+/** v0.4 (tools/audio/boom.py), kept at 24 kHz. The tear in front of a bang is in `blast`, so on a phone the old bangs behind it (booms, boom2) need nothing above 8 kHz: that pays for a third of the new files. */
+const NEW = new Set(['blast', 'pedal', 'fall', 'parked']), /** After the page was killed once, and after the second time: what else comes a little duller, so that there is room for the new ones. */ PLAIN1 = new Set(['hit3', 'street1', ...NEW]), PLAIN2 = new Set(['hit2', ...PLAIN1]);
 /**
  * The rate a file is unpacked at, 0 = that of the loudspeaker. Nothing is lost on a computer: these are the rates the files were made at. On a phone a file gets twice the highest tone that is in it and that a phone can play:
  * chords, lead and engines end at 8 kHz, the bass at 6, crashes and voices of the menu have next to nothing above 11.
  */
 export function rateOf(f: string): number {
-  const p = budget.phone; if (f.endsWith('_side')) return p ? 12000 : 16000; if (f.endsWith('_bass')) return p ? 12000 : 24000; if (f.endsWith('_drums')) return p ? 24000 : 0; if (/_(chords|lead)$/.test(f)) return p ? 16000 : 24000;
-  if (/^(car_|far_|engines$)/.test(f)) return p ? 16000 : 24000; if (DARK.has(f)) return p ? 16000 : 32000; if (LOW.has(f)) return p ? (budget.light > 1 ? 16000 : 22050) : 32000; return p ? 22050 : 0;
+  const p = budget.phone; if (f.endsWith('_side')) return p ? 12000 : 16000; if (f.endsWith('_bass')) return p ? 12000 : 24000; if (f.endsWith('_drums')) return p ? 24000 : 32000; if (/_(chords|lead)$/.test(f)) return p ? (/^roam_(chords|lead)$/.test(f) ? 12000 /* measured: what these have above 6 kHz is 38 to 46 dB under the rest. It is the longest tune, and the mode with houses, storms and jobs at the same time */ : 16000) : 24000;
+  if (/^(car_|far_|engines$)/.test(f)) return p ? 16000 : 24000; if (DARK.has(f)) return p ? 16000 : 32000; if (LOW.has(f)) return p ? (budget.light > 1 || f !== 'loops' ? 16000 : 22050) : 32000; if (f === 'far') return p ? 12000 : 16000; /* what is low and long */
+  if (p && (budget.light > 1 ? PLAIN2 : budget.light ? PLAIN1 : NONE).has(f)) return 16000; if (NEW.has(f)) return p ? 22050 : 24000; return p ? 22050 : 0;
 }
+const NONE = new Set<string>();
 /** Bytes a file takes when it is unpacked. All files are mono. */
 export const bytesOf = (f: FileId, speaker = 48000): number => SECS[f] * (Math.min(rateOf(f) || speaker, speaker) || speaker) * 4;
 /** What fits, in bytes. Files that are only nice to have fill it up to the first number, files somebody asked for by name to the second one: 25 MB on a phone, whatever happens. */
@@ -40,6 +44,6 @@ export function engineFiles(voice: string, lite: boolean): FileId[] { const k = 
 /** Menus and score. The title needs nothing else but its tune. */
 export const MENU: FileId[] = ['ui'];
 /** At the wheel, what is heard first comes first. */
-export const DRIVE: FileId[] = ['loops', 'sfx', 'hit1', 'engines', 'air', 'hit2', 'hit3', 'booms', 'street1'];
+export const DRIVE: FileId[] = ['loops', 'sfx', 'pedal', 'hit1', 'engines', 'blast' /* also the first rocket */, 'air', 'far', 'hit2', 'hit3', 'booms', 'street1'];
 /** More variations of the same, and what comes at the end of a run. On a phone only as far as there is room; what is asked for by name comes in any case, a moment late. */
-export const MORE: FileId[] = ['prize', 'hit4', 'boom2', 'street2', 'toys', 'jobs', 'rain', 'thunder'];
+export const MORE: FileId[] = ['fall' /* the first house: wiring.ts also asks for it when one is near */, 'parked', 'prize', 'hit4', 'boom2', 'street2', 'toys', 'jobs', 'rain', 'thunder'];

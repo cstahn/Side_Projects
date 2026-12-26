@@ -18,6 +18,7 @@ import { createTraffic } from '../src/traffic/traffic';
 import { TimeWarp } from '../src/fx/timewarp';
 import { createWorld } from '../src/world/world';
 import { createProps } from '../src/world/props';
+import { createHouses } from '../src/world/houses';
 import { createSetPieces } from '../src/world/setpieces';
 import type { CrashSite } from '../src/world/districts/data';
 import { DISTRICTS, type DistrictModule } from '../src/world/districts/index';
@@ -44,9 +45,9 @@ export async function crashRig(o: Opts = {}): Promise<CrashRig> {
   const events = new Events(), physics = new Physics(events), rng = new Rng(1), time = { now: 0, real: 0, scale: 1, frame: 0 }, pad = new Pad(), calls: string[] = [], captions: string[] = [], noop = () => {}, warp = new TimeWarp({ v: { slowmo: true } } as never), camera = new THREE.PerspectiveCamera(50, 844 / 390, 0.1, 2000), log: CrashRig['log'] = [];
   const view: ModeView = { mode: 'pileup', title: '', phase: 'play', countdown: 0, timeLeft: null, timeUsed: 0, lap: 0, laps: 0, place: 0, racers: 1, standings: [], objective: '' };
   const g = { events, rng, time, physics, input: pad, playing: true, paused: false, save: createSave(null), settings: { v: { slowmo: true, shake: 1 } }, sky: { w: { hour: 0, rain: 0, wet: 0, storm: 0, fog: 0, cloud: 0, wind: 0 } }, fx: { reset: () => warp.cancel(), burst: noop, shake: noop, impactFrame: noop, slowmo: (s: number, t: number, e?: number) => warp.request(s, t, e), rush: (s: number, t: number) => warp.rush(s, t) }, audio: { play: noop }, haptics: { pulse: noop }, camera: { mode: 'chase', addShake: noop, cut: noop, look: {}, focus: null }, gfx: undefined, ui: { screen: 'hud', callout: (a: string, b?: string) => calls.push(b ? `${a} | ${b}` : a), hint: noop, tag: noop }, score: { mayhem: 0, spendMayhem: () => false } } as any as Game;
-  const G = g as any; G.vehicles = createVehicles(g); G.props = createProps(g); G.setpieces = createSetPieces(g); G.world = createWorld(g); G.traffic = createTraffic(g); G.gfx = { camera, post: { fade: 0, wreck: 0 }, light: noop };
+  const G = g as any; G.vehicles = createVehicles(g); G.props = createProps(g); G.setpieces = createSetPieces(g); G.houses = createHouses(g); /* LAST GASP stands in a crash site */ G.world = createWorld(g); G.traffic = createTraffic(g); G.gfx = { camera, post: { fade: 0, wreck: 0 }, light: noop };
   G.vehicles.autoReset = false; G.modes = { view }; /* the cars ask it which profile holds (src/vehicle/feel.ts) */ const host = { g, view, live: true, event: crashEvent(), tally: { wrecks: 0, smashes: 0, bestChain: 0 } }, crash = new CrashMode(host as any), bot = new CrashBot(g, () => crash); for (const k of ['wreck', 'setPieceFired', 'explosion'] as (keyof EventMap)[]) events.on(k, (e) => log.push({ k, e }));
-  const S: GameSystem[] = [pad, bot as unknown as GameSystem, { id: 'driver', fixedUpdate: () => { Object.assign(g.vehicles.player.input, pad.drive); } }, { id: 'modes', fixedUpdate: (dt) => crash.step(dt) }, g.world, g.traffic, g.vehicles, g.props, g.setpieces]; let acc = 0, said = '';
+  const S: GameSystem[] = [pad, bot as unknown as GameSystem, { id: 'driver', fixedUpdate: () => { Object.assign(g.vehicles.player.input, pad.drive); } }, { id: 'modes', fixedUpdate: (dt) => crash.step(dt) }, g.world, g.traffic, g.vehicles, g.props, g.setpieces, G.houses]; let acc = 0, said = '';
   const step = () => { const dt = 1 / 60; for (const s of S) s.fixedUpdate?.(dt); const t = performance.now(); physics.step(dt); r.physMs += performance.now() - t; r.steps++; for (const s of S) s.postPhysics?.(dt); time.now += dt; };
   const r: CrashRig = {
     g, crash, view, pad, bot, calls, captions, warp, camera, physMs: 0, steps: 0, log,

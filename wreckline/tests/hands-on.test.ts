@@ -3,8 +3,9 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { box, drive as put, lab, step, track, type Lab } from '../tools/telemetry/harness';
 import { BrakePedal, BRAKE } from '../src/core/pedals';
 import type { FEEL } from '../src/vehicle/feel';
-import { Fitting, fitOf, handSpeed, rolls } from '../src/vehicle/corner';
+import { Fitting, fitOf, handSpeed, rolls, turnSpeed } from '../src/vehicle/corner';
 import type { Car } from '../src/vehicle/sim';
+import { DEFS } from '../src/vehicle/defs';
 import { navOf } from '../src/rivals/nav';
 import { headingOf, wrapPi } from '../src/core/math';
 import { rig, type Rig } from './modes-kit';
@@ -32,9 +33,15 @@ describe('pedals on a flat road', () => {
   test('the way back: BRAKE and full lock turn the car round within a street, in about three seconds from 60 mph', async () => {
     for (const car of ['rivet', 'tusk']) { const L = await hands('roam', car), v = L.car; roll(L, 60); const b = new BrakePedal(); let t = 0, wide = 0, round = false; const n = step(L, 600, () => { t += 1 / 60; const h = Math.atan2(-v.fwd.x, -v.fwd.z); round ||= Math.abs(h) > 2.6; drive(v, round ? { throttle: 1 } : { steer: 1, brake: b.step(true, 1 / 60) }); wide = Math.max(wide, Math.abs(v.pos.x)); return round && v.vel.z > 8; }); console.log(`${car}: round and at 8 m/s after ${(n / 60).toFixed(1)} s, ${wide.toFixed(0)} m to the side`); expect(n / 60).toBeLessThan(4.6); expect(wide).toBeLessThan(26); }
   });
-  test('nose against a wall: gas and the thumb slide it free, BRAKE backs off, and with the thumb in the middle nothing reverses by itself', async () => {
+  test('all fourteen, the night bus and the tanker too: from any speed BRAKE and full lock turn the car round in under four seconds, and a lane change at 90 mph ends within a metre of where the thumb wanted it', async () => {
+    const out: string[] = []; for (const car of Object.keys(DEFS).filter((k) => DEFS[k].role === 'hero')) for (const mode of ['roam', 'race'] as const) {
+      const T: number[] = []; for (const mph of [30, 60, 90]) { const L = await hands(mode, car), v = L.car; roll(L, mph); const b = new BrakePedal(); let round = false; T.push(step(L, 400, () => { round ||= Math.abs(Math.atan2(-v.fwd.x, -v.fwd.z)) > 2.6; drive(v, round ? { throttle: 1 } : { steer: 1, brake: b.step(true, 1 / 60) }); return round && v.vel.z > 8; }) / 60); } expect(Math.max(...T), `${car} ${mode} round, from 30, 60, 90 mph: ${T.map((q) => q.toFixed(1))}`).toBeLessThan(4);
+      const L = await hands(mode, car), v = L.car; roll(L, 90); let t = 0, over = 0, late = 0; step(L, 180, () => { t += 1 / 60; const x = v.pos.x + v.vel.x * 0.28, st = Math.max(-0.35, Math.min(0.35, (3.5 - x) * 0.12 - Math.atan2(v.vel.x, -v.vel.z) * 2)); drive(v, { steer: st, throttle: v.speed * MPH < 90 ? 1 : 0 }); over = Math.max(over, v.pos.x - 3.5); if (Math.abs(v.pos.x - 3.5) > 1) late = t; }); expect(over, `${car} ${mode}`).toBeLessThan(1); expect(late, `${car} ${mode}`).toBeLessThan(1.6); if (mode === 'roam') out.push(`${car} ${T.map((q) => q.toFixed(1)).join('/')} s, lane ${late.toFixed(1)} s`);
+    } expect(out.length).toBe(14); console.log(out.join(' | '));
+  }, 60000);
+  test('nose against a wall: gas and a small thumb slide it free, BRAKE backs off, and with the thumb in the middle nothing turns or reverses by itself', async () => {
     const at = async (d: Partial<Car['input']>, secs = 2.5) => { const L = await hands('roam'), v = L.car; box(L, 0, 2, -20, 40, 3, 1); L.vs.place(v, { x: 0, y: 0, z: 0 }, 0, 10, true); step(L, 100, () => drive(v, { throttle: 1 })); const x = v.pos.x, z = v.pos.z; let back = 0; step(L, secs * 60, () => { drive(v, d); back = Math.min(back, v.fwdSpeed); }); return { side: Math.abs(v.pos.x - x), z: v.pos.z - z, back, v: v.speed }; };
-    const free = await at({ throttle: 1, steer: 1 }), rev = await at({ brake: 0.85 }), still = await at({ throttle: 1 }); console.log('thumb over', JSON.stringify(free), 'brake', JSON.stringify(rev), 'nothing', JSON.stringify(still)); expect(free.side).toBeGreaterThan(8); expect(rev.z).toBeGreaterThan(6); expect(still.back).toBeGreaterThan(-3);
+    const free = await at({ throttle: 1, steer: 1 }), rev = await at({ brake: 0.85 }), still = await at({ throttle: 1 }); console.log('thumb over', JSON.stringify(free), 'brake', JSON.stringify(rev), 'nothing', JSON.stringify(still)); expect(free.side).toBeGreaterThan(8); expect(rev.z).toBeGreaterThan(6); expect(still.back).toBeGreaterThan(-3); expect(still.side, 'square to a wall with the thumb in the middle: it stays there, nothing steers').toBeLessThan(2); for (const st of [0.2, -0.2, 0.5]) expect((await at({ throttle: 1, steer: st })).side, `a small thumb is enough: ${st}`).toBeGreaterThan(6);
   });
   test('a bent car does not pull to one side', async () => { const L = await hands('roam'), v = L.car; v.pull = 1; v.health = 0.1; roll(L, 60); v.pull = 1; v.health = 0.1; step(L, 120, () => drive(v, { throttle: 0.5 })); expect(Math.abs(Math.atan2(-v.fwd.x, -v.fwd.z))).toBeLessThan(0.01); });
 });
@@ -49,6 +56,13 @@ describe('the colour of the banner (vehicle/corner.ts fitOf)', () => {
   }, 60000);
   test('EASE OFF comes at least 0.8 s before BRAKE for somebody who stays on the gas, and nothing flickers', async () => {
     for (const mode of ['roam', 'race'] as const) for (const from of [30, 45, 60]) { const L = await hands(mode), v = L.car, F = new Fitting(); roll(L, from * MPH); const z0 = v.pos.z, T = { dist: 0, angle: 1.5, vc: 30, x: 0, z: 0 }; let t = 0, was = 'far', n = 0; const at: Record<string, number> = {}; step(L, 900, () => { t += 1 / 60; T.dist = 280 - Math.abs(v.pos.z - z0); F.step(1 / 60, T, v); at[F.now] ??= t; if (F.now !== was) { n++; was = F.now; } drive(v, { throttle: 1 }); return T.dist <= 1; }); expect(at.brake - at.ease, `${mode} ${from}`).toBeGreaterThan(0.8); expect(n).toBeLessThanOrEqual(3); }
+  });
+  test('a hairpin, a long fast sweep and dirt take less than a plain corner, and the turn right behind the first one counts as well', () => {
+    const v = (speed: number, surfGrip = 1) => ({ speed, wetGrip: 1, surfGrip, feel: { corner: 1.16 }, def: { handling: { steerRate: 2 } } }) as unknown as Car, plain = { angle: 1.57, vc: 28, r: 15, half: 8 };
+    expect(turnSpeed(plain, v(30))).toBeCloseTo(handSpeed(28, v(30)), 5); const pin = turnSpeed({ angle: 3.3, vc: 23, r: 15, half: 5.4 }, v(30)), alley = turnSpeed({ angle: -3.1, vc: 23, r: 5, half: 3.9 }, v(30)), sweep = turnSpeed({ angle: 1.3, vc: 53, r: 108, half: 5.4 }, v(60)); console.log(`hairpin ${(pin * MPH).toFixed(0)} mph, U-turn behind the beach ${(alley * MPH).toFixed(0)}, sweep ${(sweep * MPH).toFixed(0)}`);
+    // what the tyres give in a race on flat ground (tests/zz-driver-lab.test.ts): 47 m/s2 up to 90 mph, 40 at 140. A person needs a fifth of it to spare
+    expect(pin * pin / 15).toBeLessThan(47 * 0.82); expect(alley * alley / 6).toBeLessThan(47 * 0.95); expect(sweep * sweep / 108).toBeLessThan(40 * 0.82); expect(pin).toBeGreaterThan(20); expect(turnSpeed(plain, v(30, 0.8))).toBeLessThan(turnSpeed(plain, v(30)) * 0.92);
+    const T = { dist: 60, angle: 0.5, vc: 45, x: 0, z: 0 }, N = { dist: 95, angle: 3.3, vc: 23, r: 15, half: 5.4 }; expect(new Fitting().step(0.1, T, v(48))).toBe('fits'); expect(new Fitting().step(0.1, T, v(48), N)).toBe('ease'); const F = new Fitting(); F.step(0.6, { ...T, dist: 5 }, v(48), N); expect(F.step(0.6, { ...T, dist: 0 }, v(48), { ...N, dist: 40 }, true)).toBe('brake'); expect(F.step(0.6, { ...T, dist: 0 }, v(22), { ...N, dist: 20 }, true)).toBe('fits');
   });
   test('it knows the turn from the next one: a new corner starts afresh', () => { const v = { speed: 45, wetGrip: 1, def: { handling: { steerRate: 2 } } } as unknown as Car, F = new Fitting(); expect(F.step(0.1, { dist: 20, angle: 1.5, vc: 28, x: 0, z: 0 }, v)).toBe('brake'); expect(F.step(0.1, { dist: 300, angle: 1.5, vc: 28, x: 300, z: 0 }, v)).toBe('far'); expect(F.step(0.1, null, v)).toBe('far'); expect(fitOf({ dist: 60, vc: 60 }, v)).toBe('fits'); });
 });

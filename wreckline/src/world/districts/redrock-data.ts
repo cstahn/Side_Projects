@@ -16,7 +16,7 @@ export const checkoutTime: CrashSite = {
   focus: { x: 75, z: -611 }, radius: 38,
   targets: [
     { label: 'TAXI QUEUE x3', note: 'The meters are running', at: { ...G(0, 20), y: 26.6 }, kind: 'pods' },
-    { label: 'GAS PUMPS', note: 'Please do not. Please.', at: { ...G(-8, 0), y: 27.6 }, kind: 'explosive', ref: 'gas_pump' },
+    { label: 'GAS PUMPS', note: 'Please do not. Please.', at: { ...G(-2.5, 0), y: 27.6 }, kind: 'explosive', ref: 'gas_pump' },
     { label: 'FUEL DELIVERY', note: '30,000 litres, on time', at: { ...G(17, 5), y: 28 }, kind: 'heavy' },
     { label: 'COACH PARTY', note: 'Seats 52. Contains 0', at: { ...G(-15, 9), y: 28 }, kind: 'heavy' },
     { label: 'WATER TOWER', note: '80 tonnes, two good legs', at: { x: 126, z: -652, y: 44 }, kind: 'setpiece', ref: 'watertower' },
@@ -29,7 +29,7 @@ export const checkoutTime: CrashSite = {
   ],
   shots: [
     { from: { x: 20, y: 62, z: -570 }, to: { x: 52, y: 52, z: -588 }, look: { x: 88, y: 27, z: -634 }, lookTo: { x: 100, y: 30, z: -640 }, seconds: 1.7 },
-    { from: { x: 62, y: 26.4, z: -606 }, to: { x: 70, y: 27, z: -622 }, look: { ...G(0, 14), y: 25.5 }, lookTo: { ...G(-8, 0), y: 26 }, seconds: 1.5 },
+    { from: { x: 62, y: 26.4, z: -606 }, to: { x: 70, y: 27, z: -622 }, look: { ...G(0, 14), y: 25.5 }, lookTo: { ...G(-2.5, 0), y: 26 }, seconds: 1.5 },
     { from: { x: 98, y: 27.5, z: -614 }, to: { x: 103, y: 30, z: -622 }, look: { x: 120, y: 32, z: -648 }, lookTo: { x: 126, y: 41, z: -652 }, seconds: 1.5 },
     { from: { x: 40, y: 30, z: -520 }, to: { x: 14, y: 21.5, z: -452 }, look: { x: 70, y: 25, z: -611 }, lookTo: { x: 60, y: 24, z: -590 }, seconds: 1.3 },
   ],

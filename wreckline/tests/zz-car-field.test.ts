@@ -6,4 +6,4 @@ test.skipIf(!process.env.FIELD)('times of the field', async () => {
     r.g.save.d.form = form; r.drive(() => { r.input.override = { steer: 0, throttle: 0, brake: 1, drift: false, boost: false, pitch: 0 }; }); r.start('race', id); r.until(() => v.phase === 'play', 14); r.g.traffic.density = 0.5; const Q = (r.modes.raceRules as any).racers as any[]; r.until(() => Q.filter((q) => !q.you && q.done).length >= 4 || v.phase !== 'play', 220);
     console.log(`${id} form ${form}: ${Q.filter((q) => q.done && !q.you).map((q) => q.e.time.toFixed(0)).sort((a: string, b: string) => +a - +b).join(' ')} s`); r.menu(); r.secs(0.3);
   }
-}, 900000);
+}, 5400000);

@@ -1,7 +1,7 @@
-/** The ten power-ups: names, colours (of the ring round the button; the things themselves have the colours of real things), how rare they are, and the numbers that decide how each one feels. */
+/** The eleven power-ups: names, colours (of the ring round the button; the things themselves have the colours of real things), how rare they are, and the numbers that decide how each one feels. */
 import type { PowerupInfo } from '../core/contracts';
 
-export const IDS = ['slammer', 'lovetrap', 'snowplow', 'bigdeal', 'ballpain', 'hotpotato', 'moonboots', 'pinball', 'spincycle', 'rushhour'] as const;
+export const IDS = ['slammer', 'lovetrap', 'snowplow', 'bigdeal', 'ballpain', 'hotpotato', 'moonboots', 'pinball', 'spincycle', 'rushhour', 'finale'] as const;
 export type PowerId = (typeof IDS)[number];
 /** Rarity shows as colour AND shape on the road: 0 pill, 1 gem, 2 star. */
 export type Rarity = 0 | 1 | 2;
@@ -20,11 +20,12 @@ export const POWER: Record<PowerId, PowerDef> = {
   rushhour:  d('rushhour',  'RUSH HOUR',   0xff7a1e, 10,  1, 0.9, 'Use pavements and shortcuts',      'TAKE THE PAVEMENT!',        'Everybody is late'),
   bigdeal:   d('bigdeal',   'BIG DEAL',    0x9ccf86, 8,   2, 1.0, 'Too slow to turn: dodge it',       'DODGE IT!',                 'You are one'),
   spincycle: d('spincycle', 'SPIN CYCLE',  0xd3bd97, 13,  2, 0.9, 'Turn sharply, it corners badly',   'TURN SHARPLY!',             'Delicates only'),
+  finale:    d('finale',    'GRAND FINALE', 0xffc24a, 3.3, 2, 0.5, 'Drive out of the ring',         'OUT OF THE RING!',          'Please stand well back'),
 };
 /** What it does, for the one who has just been given it. */
 export const DOES: Record<PowerId, string> = {
   slammer: 'A slam on the road: everybody near you flies', snowplow: 'A blade on your nose: drive into them', pinball: 'Whatever you touch leaves at silly speed', hotpotato: 'A bomb for the roof of the car ahead', lovetrap: 'A magnet: pulls them in, then spits them out',
-  ballpain: 'An iron ball on a chain: swing it', moonboots: 'A bubble of moon: they float off the road', rushhour: 'All traffic turns on one of them', bigdeal: 'You are a giant: drive over them', spincycle: 'A tornado that hunts the leader',
+  ballpain: 'An iron ball on a chain: swing it', moonboots: 'A bubble of moon: they float off the road', rushhour: 'All traffic turns on one of them', bigdeal: 'You are a giant: drive over them', spincycle: 'A tornado that hunts the leader', finale: 'Eight fireworks on the road ahead',
 };
 /** What a new player meets in the first two runs, on the road and in the hands of the others: things that explain themselves. */
 export const FIRST: readonly PowerId[] = ['slammer', 'snowplow', 'bigdeal', 'pinball'];
@@ -46,5 +47,6 @@ export const TUNE = {
   moonboots: { r: 23, gravity: 0.05, lift: 6.4, safe: 48, slow: 32, high: 5.2 },
   pinball: { bounce: 3, ram: 2.2, dv: 25, up: 6.5, min: 4, wall: 3.4 },
   spincycle: { r: 9, core: 5, turn: 0.62, min: 24, max: 72, catchPod: 1.3, catchHero: 0.95, again: 2.6 },
+  /** ring = its radius; near, far, most = metres ahead; wait and span in seconds. */ finale: { ring: 6, near: 45, far: 70, most: 130, wait: 0.9, span: 2.4, shells: 8, r: 7, power: 14, /** Seconds one is seen falling; metres within which it finds a car; metres it keeps from its owner. */ fall: 0.42, pull: 5.5, clear: 24 },
   rushhour: { range: 135, max: 14, speed: 27, truck: 21, turn: 1.5, road: 8 },
 } as const;

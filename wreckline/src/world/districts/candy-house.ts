@@ -107,7 +107,7 @@ function house(b: WorldBuilder, P: Plot, sides: Side[], trades: Trades): void {
   const wall = mat(col, { layer: 32, m: 3, col2: darken(col, 0.3), gloss: 0.04 }), S: Style = { r, col, wall, pale: mat(lighten(col, 0.42), { layer: 32, m: 3, col2: darken(col, 0.05), gloss: 0.06 }), base: r.chance(0.45) ? mat(0xa89d8a, { layer: 34, m: 3, col2: 0x6f6556, gloss: 0.12 }) : mat(darken(col, 0.24), { layer: 32, m: 3, col2: darken(col, 0.5), gloss: 0.05 }), shut: SHUTTERS[r.int(0, SHUTTERS.length - 1)], frame: JOINERY[r.int(0, 3)], floors, k: n };
   b.at(P.x, P.y, P.z, P.h, () => {
     roof(b, P, sides, S); let shops = 0;
-    for (const s of sides) if (!s.hidden) b.at(0, 0, 0, FACES[s.fi], () => b.at(0, 0, -(s.fi % 2 ? P.w : P.d) / 2, 0, () => { shops += face(b, s, S, trades, shops) ? 1 : 0; }));
+    for (const s of sides) if (!s.hidden) b.at(0, 0, 0, FACES[s.fi], () => b.at(0, 0, -(s.fi % 2 ? P.w : P.d) / 2, 0, () => { b.facing(0, 0, 0, s.len * 3, S.wall); shops += face(b, s, S, trades, shops) ? 1 : 0; }));
   });
 }
 

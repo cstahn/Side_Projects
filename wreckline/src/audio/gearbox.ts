@@ -1,4 +1,4 @@
-import { clamp, clamp01, damp, lerp } from '../core/math';
+import { clamp, clamp01, damp, lerp, smooth } from '../core/math';
 import type { EngineState } from '../core/contracts';
 import type { Vehicle } from '../core/types';
 
@@ -27,6 +27,8 @@ const BOX: Record<string, Box> = {
   electric: { gears: [1.1], idle: 0, shift: 0, up: 2, down: -1 },
 };
 
+/** What the car does; how hard the discs are held, 0..1; and whether the driver has let go of the gas (between two gears the load drops too, but that is no rolling). */
+export interface Drive extends EngineState { brake?: number; coast?: boolean }
 /**
  * The game's cars have no gears. This pretends they do: from speed, throttle, sliding and air time it works out what a
  * believable engine would be doing. Used for the sound and useful for the rev counter.
@@ -34,7 +36,7 @@ const BOX: Record<string, Box> = {
 export class Gearbox {
   gear = 1; rpm = 0.1; load = 0;
   /** Seconds left of the current shift. */ shifting = 0;
-  readonly state: EngineState = { rpm: 0, load: 0, gear: 1, speed: 0, boost: 0, skid: 0, scrape: 0, air: false, wet: 0 };
+  readonly state: Drive = { rpm: 0, load: 0, gear: 1, speed: 0, boost: 0, skid: 0, scrape: 0, air: false, wet: 0, brake: 0 };
   private hold = 0; private launch = 0; private boost = 0; /** Seconds left of the blip of gas between two gears on the way down. */ private blip = 0; private surge = 0; /** A beaten-up engine drops out for a moment now and then. */ private miss = 0;
   reset(): void { this.gear = 1; this.rpm = 0.12; this.load = 0; this.shifting = 0; this.hold = 0; this.boost = 0; this.blip = this.surge = 0; }
 
@@ -60,9 +62,9 @@ export class Gearbox {
     }
     if (dt > 0 && !v.wrecked && v.health < 0.35) { if (this.miss > 0) { this.miss -= dt; this.load *= 0.45; this.rpm *= 0.985; } else if (Math.random() < dt * (1.5 + 8 * (0.35 - v.health))) this.miss = 0.05 + Math.random() * 0.07; }
     // sideways slip in degrees-ish: grip driving is quiet, a held drift sings, a spin screams
-    const slip = v.grounded > 0 && v.speed > 4 ? clamp01((Math.abs(v.latSpeed) - 1.6) / 9) : 0, lock = v.input.brake > 0.6 && fwd > 9 && v.grounded > 1 ? 0.42 : 0;
+    const slip = v.grounded > 0 && v.speed > 4 ? clamp01((Math.abs(v.latSpeed) - 1.6) / 9) : 0, on = !back && !v.wrecked && v.grounded > 1 ? clamp01(v.input.brake) : 0, lock = smooth(0.5, 0.95, on) * smooth(6, 14, fwd) * 0.44; // BRAKE comes on softly (core/pedals.ts), so the tyres begin to sing by and by and not at once
     s.rpm = this.rpm; s.load = this.load; s.gear = back ? -1 : this.gear; s.speed = v.speed; s.boost = this.boost; s.skid = v.wrecked ? slip * 0.6 : Math.max(slip, lock, v.drifting ? 0.45 : 0, this.launch > 0.8 && want > 0.8 && fwd > 1 && k < 0.05 ? 0.5 : 0);
-    s.scrape = scrape; s.air = air; s.wet = wet;
+    s.coast = want < 0.1 && !back && !v.wrecked; s.brake = damp(s.brake ?? 0, on * smooth(1.5, 9, fwd), on > (s.brake ?? 0) ? 9 : 14, Math.max(0, dt)); s.scrape = scrape; s.air = air; s.wet = wet;
     return s;
   }
 }

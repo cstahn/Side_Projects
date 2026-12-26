@@ -11,11 +11,11 @@ function meet(r: Rig): Rival { r.start('roam', 'free'); r.g.traffic.density = 0;
 function tail(r: Rig, q: Rival, d: number): void { const v = q.vehicle; r.g.vehicles.place(P(r), { x: v.pos.x - v.fwd.x * d, y: v.pos.y + 0.2, z: v.pos.z - v.fwd.z * d }, Math.atan2(-v.fwd.x, -v.fwd.z), Math.max(8, v.speed), true); r.frame(2); }
 
 test('flash your lights: from here, or follow me; either way it ends in a duel', async () => {
-  const r = await rig(11), seen = new Set<string>(); for (let k = 0; k < 8 && seen.size < 2; k++) {
+  const r = await rig(11), seen = new Set<string>(); let tries = 0; for (let k = 0; k < 40 && seen.size < 2; k++) { tries++; /* they toss a coin (challenge.ts): eight tries showed only one side once in a hundred */
     const q = meet(r), C = r.modes.challenge; r.input.press('flash'); r.frame(2); expect(['here', 'follow']).toContain(C.state); const how = C.state, first = !seen.has(how); seen.add(how); expect(r.modes.view.objective).toContain(q.name.split(' ')[0]); if (!first) continue; const near = { ...P(r).pos };
     if (how === 'here') r.secs(1.8); else expect(r.until(() => { if (r.g.time.frame % 20 === 0 && !q.cruise.arrived) tail(r, q, 20); return r.modes.event.mode === 'race'; }, 100)).toBe(true);
     const e = r.modes.event, v = r.modes.view; expect(e.duel).toBe(q.key); expect(v.mode).toBe('race'); expect(v.race!.type).toBe('duel'); expect(v.racers).toBe(2); expect(e.race!.checkpoints.length).toBeGreaterThanOrEqual(2); if (how === 'here') { expect(v.phase).toBe('countdown'); expect(Math.hypot(P(r).pos.x - near.x, P(r).pos.z - near.z)).toBeLessThan(75); }
-  } expect([...seen].sort()).toEqual(['follow', 'here']); expect(r.modes.starts.length).toBeGreaterThan(4);
+  } console.log(`flash: both seen after ${tries} tries`); expect([...seen].sort()).toEqual(['follow', 'here']); expect(r.modes.starts.length).toBeGreaterThan(4);
 }, SLOW);
 
 test('three wins take the car, or scrap and a plate when you own it; losing costs nothing', async () => {

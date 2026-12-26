@@ -5,7 +5,8 @@ import type { ModeId } from '../../core/types';
 import { CARS, eventOpen, newRules, type NewRules } from '../../tasks/economy';
 import { ORDERS, clubOf } from '../../tasks/club';
 import { eventById, EVENTS, rushFor } from '../../modes/events';
-import type { CrashView } from '../../core/contracts';
+import type { CrashView, WeaponDef } from '../../core/contracts';
+import { gearNews } from '../../weapons/gear';
 import { Txt, anim, btn, clock, commas, el, ordinal, short, title } from '../dom';
 import { loose, scoreNow } from '../points';
 import { icon } from '../icons';
@@ -28,13 +29,17 @@ export class Title implements Screen {
       this.whyE, el('div', 'ti-row', this.cta, btn({ cls: 'btn nav', icon: icon('car'), label: 'ALL MODES', act: () => { sh.sound('tap'); sh.show('menu'); } })), el('small', 'ver', 'V' + version), this.news,
       btn({ cls: 'hd-b nav ti-flip only-turned', icon: icon('flip'), aria: 'Turn the picture the other way round', act: () => { sh.sound('tap'); const S = sh.g.settings; S.set({ hold: S.v.hold === 'left' ? 'right' : 'left' }); } }));
   }
-  /** A save from the time of the old levels: everything the new table brings, told once and on one card. */
-  private rules(n: NewRules): void {
-    const L = [...(n.cars.length ? [`${n.cars.map(title).join(', ')}`] : []), [n.events ? `${n.events} new ${n.events > 1 ? 'events' : 'event'}` : '', n.paints ? `${n.paints} new ${n.paints > 1 ? 'paints' : 'paint'}` : '', n.scrap ? `${commas(n.scrap)} scrap` : ''].filter(Boolean).join(', ')].filter(Boolean);
-    this.news.replaceChildren(icon('trophy'), el('div', '', el('small', '', 'The club has new rules'), el('b', '', `You are level ${n.level}. Here is what you get`), ...L.map((t) => el('span', '', t))), btn({ cls: 'btn nav', label: 'NICE', act: () => { this.sh.sound('star'); this.news.classList.add('off'); this.root.classList.remove('told'); this.sh.refocus(); } })); this.news.classList.remove('off'); this.root.classList.add('told');
+  /** A save from the time of the old levels: everything the new table brings, told once and on one card. `W` = weapons that such a save has open already (weapons/gear.ts): on the same card, or on one of their own. */
+  private rules(n: NewRules | null, W: readonly WeaponDef[]): void {
+    if (!n) { this.card(W[0].icon, 'New for the roof of your cars', W.map((w) => title(w.name)).join(', '), [...W.map((w) => w.blurb), 'Choose it in the garage: Weapon']); return; }
+    const L = [...(n.cars.length ? [`${n.cars.map(title).join(', ')}`] : []), [n.events ? `${n.events} new ${n.events > 1 ? 'events' : 'event'}` : '', n.paints ? `${n.paints} new ${n.paints > 1 ? 'paints' : 'paint'}` : '', n.scrap ? `${commas(n.scrap)} scrap` : ''].filter(Boolean).join(', '), ...(W.length ? [`${W.map((w) => title(w.name)).join(', ')} for the roof`] : [])].filter(Boolean);
+    this.card('trophy', 'The club has new rules', `You are level ${n.level}. Here is what you get`, L);
+  }
+  private card(pic: string, small: string, big: string, L: readonly string[]): void {
+    this.news.replaceChildren(icon(pic), el('div', '', el('small', '', small), el('b', '', big), ...L.map((t) => el('span', '', t))), btn({ cls: 'btn nav', label: 'NICE', act: () => { this.sh.sound('star'); this.news.classList.add('off'); this.root.classList.remove('told'); this.sh.refocus(); } })); this.news.classList.remove('off'); this.root.classList.add('told');
   }
   enter(): void {
-    { const g = this.sh.g; raceEvents(g); /* deals the ladder */ const n = newRules(g.save); if (n) this.rules(n); const s = this.sh.step(), new_ = !g.save.d.stats.runs; this.what.set(new_ ? '' : s.label); this.why.set(new_ ? '' : s.line); this.whyE.classList.toggle('off', new_); this.cta.setAttribute('aria-label', g.save.d.stats.runs ? `Play: ${s.label}` : 'Play'); }
+    { const g = this.sh.g; raceEvents(g); /* deals the ladder */ const n = newRules(g.save), W = gearNews(g.save); if (n || W.length) this.rules(n, W); const s = this.sh.step(), new_ = !g.save.d.stats.runs; this.what.set(new_ ? '' : s.label); this.why.set(new_ ? '' : s.line); this.whyE.classList.toggle('off', new_); this.cta.setAttribute('aria-label', g.save.d.stats.runs ? `Play: ${s.label}` : 'Play'); }
     { const h = this.sh.g.sky?.w?.hour ?? 18.5; this.when.textContent = `Splinter Bay, ${h < 5 || h >= 21.5 ? 'midnight' : h < 11 ? 'morning' : h < 17 ? 'broad daylight' : 'last light'}. `; }
     const d = this.sh.g.input.device; this.kb.textContent = d === 'keyboard' ? 'Enter' : d === 'gamepad' ? 'A' : ''; this.kb.classList.toggle('off', d === 'touch');
     anim(this.logo, [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], 420, undefined, 'backwards');

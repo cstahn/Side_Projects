@@ -23,6 +23,7 @@ import type { ShopGlass } from './shopglass';
 import { Stock } from './stock';
 import type { PropBoom } from './propboom';
 import { partMesh } from './houseparts';
+import { frontMesh } from './propdefs-fronts';
 
 /** Real bodies and cheap bits. Of the bodies houses may have HOUSE at a time: a house beside a pile-up takes nothing from it, and the other way round. (replay/tape.ts knows these numbers too.) */
 export const RIGID = 84, LIGHT = 96, HOUSE = 22;
@@ -187,7 +188,7 @@ export class Props implements IProps {
   get standing(): number { return this.n - this.gone.length - this.unseen; } /** Placed, but not there yet. */ private unseen = 0;
 
   // ================================================================== placing
-  private mesh(name: string): PackedMesh | null { const a = this.g.assets; return a?.has?.(name) ? (a.mesh(name) as PackedMesh) : (partMesh(name) as PackedMesh | null); }
+  private mesh(name: string): PackedMesh | null { const a = this.g.assets; return a?.has?.(name) ? (a.mesh(name) as PackedMesh) : ((partMesh(name) ?? frontMesh(name)) as PackedMesh | null); }
   private piece(name: string, shape?: PropShape): Piece {
     let p = this.pieces.get(name); if (p) return p;
     const m = this.mesh(name), h = m ? v3((m.hi.x - m.lo.x) / 2, (m.hi.y - m.lo.y) / 2, (m.hi.z - m.lo.z) / 2) : v3(.3, .2, .3), o = m?.meta?.off, s = m?.meta?.shape === 'ball' ? 'ball' : m?.meta?.shape === 'cyl' ? (m.meta.axis === 'x' ? 'cylx' : 'cyl') : shape ?? 'box', size = Math.hypot(h.x, h.y, h.z);
@@ -207,7 +208,7 @@ export class Props implements IProps {
     const at = this.kindOf.get(type); if (at !== undefined) return this.kinds[at];
     const def = PROPS[type]; if (!def) throw new Error(`Unknown prop "${type}"`);
     const mesh = this.mesh(def.mesh), pieces: Piece[] = []; for (let k = 0; this.mesh(`${def.mesh}_k${k}`); k++) { const q = this.piece(`${def.mesh}_k${k}`, def.shape); pieces.push(q); if (!def.pieces.includes(q.name)) def.pieces.push(q.name); }
-    const D = this.draw, k: Kind = { i: this.kinds.length, def, car: type.startsWith('parked_'), mesh, pieces, count: 0, cull2: (def.cullDist ?? 200) ** 2, radius: Math.hypot(def.half.x, def.half.z), height: def.half.y * 2, lod2: clamp(12 + def.half.y * 4.5 + Math.max(def.half.x, def.half.z) * 8, 16, 38) ** 2, lo: this.mesh(def.mesh + '_lo') ?? mesh, near: D && mesh && !def.part ? new Batch(D, mesh) : null, ...(D ? this.thin(this.mesh(def.mesh + '_lo') ?? mesh) : { ix: new Uint32Array(0), cut: [0, 0, 0, 0] }) };
+    const D = this.draw, k: Kind = { i: this.kinds.length, def, car: type.startsWith('parked_'), mesh, pieces, count: 0, cull2: (def.cullDist ?? 200) ** 2, radius: Math.hypot(def.half.x, def.half.z), height: def.half.y * 2, lod2: clamp(12 + def.half.y * 4.5 + Math.max(def.half.x, def.half.z) * 8, 16, 38) ** 2, lo: this.mesh(def.mesh + '_lo') ?? mesh, near: D && mesh && !def.part && !def.hung ? new Batch(D, mesh) : null, ...(D ? this.thin(this.mesh(def.mesh + '_lo') ?? mesh) : { ix: new Uint32Array(0), cut: [0, 0, 0, 0] }) };
     this.kinds.push(k); this.kindOf.set(type, k.i); return k;
   }
   private room(): void {
@@ -219,7 +220,7 @@ export class Props implements IProps {
     const o = i * 4, s = Math.sin(heading), c = Math.cos(heading), m = this.mats, a = i * 16; this.pos[o] = pos.x; this.pos[o + 1] = pos.y; this.pos[o + 2] = pos.z; this.pos[o + 3] = heading;
     m[a] = c * scale; m[a + 2] = -s * scale; m[a + 5] = scale; m[a + 8] = s * scale; m[a + 10] = c * scale; m[a + 12] = pos.x; m[a + 13] = pos.y; m[a + 14] = pos.z; m[a + 15] = 1;
     const t = tint ?? (d.tints.length ? d.tints[Math.abs(Math.round(pos.x * 7.3 + pos.z * 13.7)) % d.tints.length] : WHITE), q = lin(t, this.col); this.tint[i * 3] = q.r; this.tint[i * 3 + 1] = q.g; this.tint[i * 3 + 2] = q.b;
-    const ph = this.g.physics, R = ph.R, h = d.half; if (d.part) this.cols.push(null); else { const desc = d.shape === 'cyl' ? R.ColliderDesc.cylinder(h.y * scale, h.x * scale) : R.ColliderDesc.cuboid(h.x * scale, h.y * scale, h.z * scale);
+    const ph = this.g.physics, R = ph.R, h = d.half; if (d.part || d.hung) this.cols.push(null); else { const desc = d.shape === 'cyl' ? R.ColliderDesc.cylinder(h.y * scale, h.x * scale) : R.ColliderDesc.cuboid(h.x * scale, h.y * scale, h.z * scale);
     const col = ph.world.createCollider(desc.setTranslation(pos.x, pos.y + h.y * scale, pos.z).setRotation(quatFromHeading(TQ, heading)).setFriction(.35).setRestitution(.1).setCollisionGroups(ph.groups(Layer.PROP, Layer.VEHICLE | Layer.DEBRIS))); ph.tag(col, { kind: 'prop', index: i }); this.cols.push(col); }
     if (!d.part || d.part === 'wall' || d.part === 'up') { // floors, ruins, letters and furniture are for the eye: no car and no blast looks for them
    
@@ -315,6 +316,12 @@ export class Props implements IProps {
     }
     return hits + (this.glass?.blast(pos, r, power, by) ?? 0);
   }
+  /** A car has hit the wall of a house at p, `speed` m/s straight into it: what hangs over that place on the wall comes down (balconies, awnings). n = away from the wall. Returns how many. */
+  shake(p: V3, nx: number, nz: number, speed: number, by: ActorId): number {
+    let n = 0; const c0 = Math.floor((p.x - 6) / CELL), c1 = Math.floor((p.x + 6) / CELL), d0 = Math.floor((p.z - 6) / CELL), d1 = Math.floor((p.z + 6) / CELL); for (let ix = c0; ix <= c1; ix++) for (let iz = d0; iz <= d1; iz++) for (const i of this.grid.get(key(ix, iz)) ?? []) {
+      const d = this.kinds[this.type[i]].def; if (!d.hung || this.state[i] !== STAND || speed < d.hung || this.hold?.(i, by)) continue; const o = i * 4, x = this.pos[o] - p.x, z = this.pos[o + 2] - p.z, up = this.pos[o + 1] - p.y, side = Math.abs(x * nz - z * nx) - d.half.x * this.size[i], out = x * nx + z * nz;
+      if (side > 3 - d.half.x || out < -1 || out > 2.5 || up < 0 || up > (speed > d.hung * 1.5 ? 8 : 5)) continue; /* the second floor needs a harder blow */ this.queue(Job.Break, .05 + up * .025, i, 0, 0, 0, nx * 1.7, .2, nz * 1.7, d.breakSpeed, by); n++; } return n;
+  }
   private queue(job: Job, t: number, i: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, k: number, by: ActorId): void {
     let s: Later | null = null; for (const l of this.later) { if (!l.on) { s = s ?? l; } else if (job === Job.Break && l.job === job && l.i === i) return; } if (!s) return;
     s.on = true; s.job = job; s.t = t; s.i = i; s.x = x; s.y = y; s.z = z; s.vx = vx; s.vy = vy; s.vz = vz; s.k = k; s.by = by;
@@ -338,7 +345,7 @@ export class Props implements IProps {
       const lean = sp > .5 ? 1 : 0, a = rng.next() * 6.283, tx = lean ? dx : Math.cos(a), tz = lean ? dz : Math.sin(a), hy = d.half.y * s, throwK = clamp((sp - 9) / 30, 0, 1), w = clamp(.75 + sp * .045, .8, 2.6) * Math.min(1, 4 / hy + .35), carry = Math.max(0, w * hy * .55 * (1 - throwK) + sp * .62 * throwK);
       const r = this.whole(i, k, by, 11); if (r) { set3(A, tx * carry, 1 + throwK * 4.2, tz * carry); r.body.setLinvel(A, true); set3(W, tz * w * (1 + throwK), rng.range(-.5, .5) * (1 + throwK * 2), -tx * w * (1 + throwK)); r.body.setAngvel(W, true); r.grace = .55; }
     } else if (k.pieces.length === 0 || shoved || (whole && eff < d.breakSpeed * d.whole)) {
-      const r = this.whole(i, k, by, SMASH.life); if (r) { const light = clamp(60 / d.mass, .25, 1.1), slow = d.mass > HEAVY ? HEAVE : 1; set3(A, vx * slow * lerp(.75, 1.05, rng.next()) + rng.range(-1, 1) * sp * .10 * light, shoved ? .6 : 1.2 + sp * .16 * light, vz * slow * lerp(.75, 1.05, rng.next()) + rng.range(-1, 1) * sp * .10 * light); r.body.setLinvel(A, true); const w = (shoved ? .8 : clamp(sp * .4, 2, 13) * Math.min(1, light + .2)) * slow; set3(W, dz * w + rng.range(-.4, .4) * w, rng.range(-.7, .7) * w, -dx * w + rng.range(-.4, .4) * w); r.body.setAngvel(W, true); r.grace = shoved ? 0 : .5; }
+      const r = this.whole(i, k, by, SMASH.life); if (r) { const light = clamp(60 / d.mass, .25, 1.1), slow = d.mass > HEAVY ? HEAVE : 1; set3(A, vx * slow * lerp(.75, 1.05, rng.next()) + rng.range(-1, 1) * sp * .10 * light, shoved ? .6 : 1.2 + sp * .16 * light, vz * slow * lerp(.75, 1.05, rng.next()) + rng.range(-1, 1) * sp * .10 * light); r.body.setLinvel(A, true); const w = (shoved ? .8 : clamp(sp * .4, 2, 13) * Math.min(1, light + .2)) * slow; set3(W, dz * w + rng.range(-.4, .4) * w, rng.range(-.7, .7) * w, -dx * w + rng.range(-.4, .4) * w); r.body.setAngvel(W, true); r.grace = shoved || d.hung ? 0 : .5; /* what comes off a house stays soft for ever: it never touches a car */ }
     } else this.shatter(k, i, x, y, z, quatFromHeading(TQ, head), s, vx, vy, vz, by, this.tint[i * 3], this.tint[i * 3 + 1], this.tint[i * 3 + 2]);
     this.extras(k, i, x, y, z, s, vx, vy, vz, sp, by, shoved); this.boom?.fell(i, d.id, this.body, sp, by, shoved);
     g.events.emit('smash', { type: d.id, value: d.value, force: clamp(.4 + eff / 25, .5, 3), pos: v3(x, y + d.half.y * s, z), vel: v3(vx, vy, vz), material: d.material, big: d.value >= 180 || d.mass >= 200, instigator: by });

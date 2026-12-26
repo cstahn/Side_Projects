@@ -10,13 +10,13 @@ const go = (id: PowerId, v: Vehicle = r.me) => { r.p.give(v, id); return r.p.use
 const launch = (v: Vehicle, up: number) => { const q = v.vel; v.body.setLinvel({ x: q.x, y: up, z: q.z }, true); };
 
 describe('holding and using', () => {
-  test('all ten exist, with a counter, a name and a clock', () => { expect(IDS.length).toBe(10); for (const i of IDS) { const p = POWER[i]; expect(p.counter.length).toBeGreaterThan(5); expect(p.seconds).toBeGreaterThan(0); expect(p.icon).toBe(i); } });
+  test('all eleven exist, with a counter, a name and a clock', () => { expect(IDS.length).toBe(11); for (const i of IDS) { const p = POWER[i]; expect(p.counter.length).toBeGreaterThan(5); expect(p.seconds).toBeGreaterThan(0); expect(p.icon).toBe(i); } });
   test('one item per car, events, active() and held()', () => {
     r.p.give(r.me, 'snowplow'); expect(r.p.held(r.me)?.id).toBe('snowplow'); r.p.give(r.me); expect(r.p.held(r.me)?.id).toBe('snowplow'); expect(r.p.active(r.me)).toBeNull();
     expect(r.p.use(r.me)).toBe(true); expect(r.p.held(r.me)).toBeNull(); const a = r.p.active(r.me)!; expect(a.info.id).toBe('snowplow'); expect(a.left).toBeGreaterThan(8); expect(r.p.use(r.me)).toBe(false);
     r.secs(POWER.snowplow.seconds + 0.2); expect(r.p.active(r.me)).toBeNull(); expect(r.of('powerupGet').length).toBe(1); expect(r.of('powerupUse').length).toBe(1); expect(r.of('powerupEnd').length).toBe(1);
   });
-  test('the button works through the input path', () => { r.p.give(r.me, 'pinball'); r.g.input.press('powerup'); r.step(); expect(r.p.active(r.me)?.info.id).toBe('pinball'); });
+  test('the button works through the input path', () => { r.p.give(r.me, 'pinball'); r.secs(0.2); r.g.input.press('powerup'); r.step(); expect(r.p.active(r.me), 'a row of quick taps does not waste what has just come').toBeNull(); expect(r.p.held(r.me)?.id).toBe('pinball'); r.secs(0.2); r.g.input.press('powerup'); r.step(); expect(r.p.active(r.me)?.info.id).toBe('pinball'); });
   test('unknown ids are ignored, a wreck cannot use anything', () => { r.p.give(r.me, 'nonsense'); expect(r.p.held(r.me)).toBeNull(); r.p.give(r.me, 'slammer'); r.v.wreck(r.me, 0, 'wall', 1); expect(r.p.use(r.me)).toBe(false); });
   test('rarity: common things are common', () => { const rng = new Rng(3), n = [0, 0, 0]; for (let i = 0; i < 3000; i++) n[POWER[roll(rng)].rarity]++; expect(n[0]).toBeGreaterThan(n[1]); expect(n[1]).toBeGreaterThan(n[2]); expect(n[2]).toBeGreaterThan(150); });
 });

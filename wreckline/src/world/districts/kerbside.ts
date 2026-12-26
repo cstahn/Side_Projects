@@ -1,7 +1,7 @@
 /**
  * KERBSIDE: where the things that go up stand (propdefs-boom.ts). One rule for the whole island, so that every street has some and nobody has to place 150 of them by hand.
  * Runs over the finished map, after all districts have built and before the ground is baked (world.ts, next to bendSigns), and only looks at what is there: no dice of anybody else shift.
- * NOT SWITCHED ON YET: it changes the baked map. To switch it on: `kerbside(b, graph, { ways: skyway, keep: ... })` after hillsides() in world.ts, `import '../propdefs-boom'` there, then one bake.
+ * Called in world.ts, mapSteps, for the whole island, after the lots of the houses that fall are made (lots.ts): so nothing here stands in one.
  *
  * The rule: beside the road, 1.2 m outside its edge, front to the road | one every 90 to 140 m of road, sides in turn | 18 m away from every junction | 2 m away from everything else and from every wall
  *           never on the inside of a corner | nothing in a planned square, a track, a crash site or at a start | on the 15 busiest streets one group of three, 8 to 12 m apart, so that a chain is always possible.
@@ -64,14 +64,14 @@ export function kerbPlaces(b: WorldBuilder, g: LaneGraph, o: { ways?: LaneGraph;
 export function kerbside(b: WorldBuilder, g: LaneGraph, o: Parameters<typeof kerbPlaces>[2] = {}): KerbPlace[] { const P = kerbPlaces(b, g, o); for (const p of P) put(b, p.type, p.x, p.z, p.heading, { y: p.y }); return P; }
 
 /** The room a collider takes: least and greatest x, y, z. */
-function edges(c: ColliderDef): number[] {
+export function edges(c: ColliderDef): number[] {
   const o = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9], add = (x: number, y: number, z: number): void => { o[0] = Math.min(o[0], x); o[1] = Math.min(o[1], y); o[2] = Math.min(o[2], z); o[3] = Math.max(o[3], x); o[4] = Math.max(o[4], y); o[5] = Math.max(o[5], z); };
   if (c.t !== 'box') { for (let i = 0; i < c.pts.length; i += 3) add(c.pts[i], c.pts[i + 1], c.pts[i + 2]); return o; }
   const [x, y, z, w] = c.q; for (const i of [-1, 1]) for (const j of [-1, 1]) for (const k of [-1, 1]) { const X = c.hx * i, Y = c.hy * j, Z = c.hz * k, tx = 2 * (y * Z - z * Y), ty = 2 * (z * X - x * Z), tz = 2 * (x * Y - y * X); add(c.x + X + w * tx + y * tz - z * ty, c.y + Y + w * ty + z * tx - x * tz, c.z + Z + w * tz + x * ty - y * tx); } return o;
 }
-/** Does this stand in the way of something with this radius at the height of a car? Boxes and hulls by their room, a mesh by its upright triangles. */
-function stands(c: ColliderDef, e: number[], x: number, y: number, z: number, r: number): boolean {
-  if (x + r < e[0] || x - r > e[3] || z + r < e[2] || z - r > e[5] || e[4] < y + 0.3 || e[1] > y + 2.2) return false; if (c.t === 'box') { const [qx, qy, qz, qw] = c.q, dx = x - c.x, dz = z - c.z, a = Math.atan2(2 * (qx * qz + qw * qy), 1 - 2 * (qx * qx + qy * qy)), X = Math.abs(dx * Math.cos(a) - dz * Math.sin(a)), Z = Math.abs(dx * Math.sin(a) + dz * Math.cos(a)); return X < c.hx + r && Z < c.hz + r; } if (c.t === 'hull') return true;
+/** Does this stand in the way of something with this radius at the height of a car (or up to `high` metres)? Boxes and hulls by their room, a mesh by its upright triangles. */
+export function stands(c: ColliderDef, e: number[], x: number, y: number, z: number, r: number, high = 2.2): boolean {
+  if (x + r < e[0] || x - r > e[3] || z + r < e[2] || z - r > e[5] || e[4] < y + 0.3 || e[1] > y + high) return false; if (c.t === 'box') { const [qx, qy, qz, qw] = c.q, dx = x - c.x, dz = z - c.z, a = Math.atan2(2 * (qx * qz + qw * qy), 1 - 2 * (qx * qx + qy * qy)), X = Math.abs(dx * Math.cos(a) - dz * Math.sin(a)), Z = Math.abs(dx * Math.sin(a) + dz * Math.cos(a)); return X < c.hx + r && Z < c.hz + r; } if (c.t === 'hull') return true;
   const P = c.pts, near = (i: number, j: number): boolean => { const ax = P[i], az = P[i + 2], bx = P[j] - ax, bz = P[j + 2] - az, t = Math.max(0, Math.min(1, ((x - ax) * bx + (z - az) * bz) / (bx * bx + bz * bz || 1))); return Math.hypot(x - ax - bx * t, z - az - bz * t) < r; };
-  for (let t = 0; t < c.idx.length; t += 3) { const i = c.idx[t] * 3, j = c.idx[t + 1] * 3, k = c.idx[t + 2] * 3, lo = Math.min(P[i + 1], P[j + 1], P[k + 1]), hi = Math.max(P[i + 1], P[j + 1], P[k + 1]); if (hi < y + 0.3 || lo > y + 2.2) continue; if (near(i, j) || near(j, k) || near(k, i)) return true; } return false;
+  for (let t = 0; t < c.idx.length; t += 3) { const i = c.idx[t] * 3, j = c.idx[t + 1] * 3, k = c.idx[t + 2] * 3, lo = Math.min(P[i + 1], P[j + 1], P[k + 1]), hi = Math.max(P[i + 1], P[j + 1], P[k + 1]); if (hi < y + 0.3 || lo > y + high) continue; if (near(i, j) || near(j, k) || near(k, i)) return true; } return false;
 }

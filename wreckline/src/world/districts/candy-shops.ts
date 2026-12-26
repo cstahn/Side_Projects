@@ -9,6 +9,7 @@ import { mat, withMat, type Mat, type WorldBuilder } from '../builder';
 import { bulbs, lantern, Neo, say } from './candy-build';
 import { canvas, darken, lighten } from './kit';
 import { textW, word } from './glasshouse-shops';
+import { hangAwning } from '../propdefs-fronts';
 import { Look, Pics, Screen, Shops } from './looks';
 import { boxW, boxWord, canBend, GAS, gasOf, placeRng, shine, tubes, tubeW } from './neon';
 
@@ -157,7 +158,7 @@ export function shopFront(b: WorldBuilder, t: Trade, r: Rng, o: FrontOpts): void
     }
   }
   // shade, bulbs, light on the pavement
-  const kind = dark ? 0 : r.next(), out = o.terrace ? 1.9 : 1.25, cloth = CLOTHS[r.int(0, CLOTHS.length - 1)]; if (kind > 0.24) b.until(120, () => awning(b, l + 0.05, q - 0.05, y0 - 0.02 + (painted ? 0 : -0.02), out, cloth, kind > 0.62 ? 0.5 : 0, o.terrace ? 0.26 : 0.42));
+  const kind = dark ? 0 : r.next(), out = o.terrace ? 1.9 : 1.25, cloth = CLOTHS[r.int(0, CLOTHS.length - 1)]; if (kind > 0.24 && !o.terrace) hangAwning(b, l + 0.05, q - 0.05, y0 - 0.02 + (painted ? 0 : -0.02), -0.02, cloth, kind > 0.62 ? '_s' : ''); /* a prop that comes off; the wide one of a cafe stays */ else if (kind > 0.24) b.until(120, () => awning(b, l + 0.05, q - 0.05, y0 - 0.02 + (painted ? 0 : -0.02), out, cloth, kind > 0.62 ? 0.5 : 0, o.terrace ? 0.26 : 0.42));
   if (o.terrace && !dark) bulbs(b, [V(l + 0.1, y1 + 0.08, -0.16), V(q - 0.1, y1 + 0.08, -0.16)], 1.2, 0.11, Neo.bulb);
   if (!dark && kind <= 0.24) b.det(() => { for (const x of [mid + w * 0.28, mid - w * 0.28]) { b.beam(x, y1 + 0.04, 0, x, y1 + 0.24, -0.34, 0.03, Look.black); b.cyl(x, y1 + 0.08, -0.36, 0.1, 0.12, Look.black, { seg: 6, r2: 0.04, cap: false }); } });
   if (!dark) b.lamp({ x: mid, y: 2.2, z: -1.9, color: t.look === 'arcade' ? GAS.magenta.lamp : lit ? GAS[gas].lamp : 0xffcf98, intensity: lit ? (gas === 'red' || gas === 'magenta' ? 1.05 : 1.3) : 0.8, radius: lit ? 10.5 : 9.5, halo: 0 });

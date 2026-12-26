@@ -45,7 +45,7 @@ const SOUNDS: Record<UiSound, string> = { move: 'ui_move', tap: 'ui_tap', back: 
 const PARENT: Partial<Record<ScreenId, ScreenId>> = { menu: 'title', events: 'menu', garage: 'menu', settings: 'menu', map: 'menu', crashsites: 'menu', club: 'menu' };
 
 /** What a power-up looks like to the one it is aimed at. */
-const THREAT: Record<string, string> = { slammer: 'SHOCKWAVE', lovetrap: 'MAGNET', snowplow: 'SNOWPLOW', bigdeal: 'GIANT CAR', ballpain: 'WRECKING BALL', hotpotato: 'BOMB', moonboots: 'NO GRAVITY', pinball: 'PINBALL', spincycle: 'TORNADO', rushhour: 'RUSH HOUR' };
+const THREAT: Record<string, string> = { slammer: 'SHOCKWAVE', lovetrap: 'MAGNET', snowplow: 'SNOWPLOW', bigdeal: 'GIANT CAR', ballpain: 'WRECKING BALL', hotpotato: 'BOMB', moonboots: 'NO GRAVITY', pinball: 'PINBALL', spincycle: 'TORNADO', rushhour: 'RUSH HOUR', finale: 'FIREWORKS' };
 /** Where the car stands on each screen: metres to the right for the starter coupe, and how high its middle is above the middle of the picture, as a part of the distance. */
 const STAGE: Partial<Record<ScreenId, [number, number]>> = { title: [0.15, 0.003], menu: [-0.1, 0.1] }; // garage and results say which part of the screen is free instead (Screen.free), and the camera does the rest
 /** Camera distance on those screens for the starter coupe. */ const BACK: Partial<Record<ScreenId, number>> = { title: 7.4, menu: 6.4 };
@@ -130,7 +130,7 @@ class Ui implements IUi, Shell {
   hint(text: string | null, key?: string): void { if (text && this.isTouch && /PRESS LIGHTS TO (CRASH|RACE|CHALLENGE)/.test(text)) return; /* on a phone the plate itself says what it starts */ if (text) { this.coach.hold(true); const w = this.threat(text); if (w) this.hud.hint(w, key, true); else this.hud.hint(...this.plain(text, key)); } else if (this.coach.held) { this.coach.hold(false); this.hud.hint(null); } }
   /** "TURN SHARPLY!" alone says neither what is coming nor from whom: "NANA: TORNADO. TURN SHARPLY". */
   private threat(text: string): string | null {
-    const g = this.g, P = g.powerups as unknown as { threat?(v: unknown): { id: string; from: number } | null; defs: Record<string, { name: string; warn?: string }> }, t = P.threat?.(g.vehicles.player); if (!t || P.defs[t.id]?.warn !== text) return null;
+    if ((this.g.weapons as { warning?: string } | undefined)?.warning === text) return text; /* a rocket */ const g = this.g, P = g.powerups as unknown as { threat?(v: unknown): { id: string; from: number } | null; defs: Record<string, { name: string; warn?: string }> }, t = P.threat?.(g.vehicles.player); if (!t || P.defs[t.id]?.warn !== text) return null;
     const who = g.rivals.list.find((r) => r.id === t.from)?.name; return `${who ? nick(who) + ': ' : ''}${sentence(THREAT[t.id] ?? P.defs[t.id].name)}. ${sentence(text.replace(/[!.]+$/, ''))}`;
   }
   /** "X: PRESS LIGHTS TO CRASH HERE": show the key that does it. */
@@ -224,10 +224,10 @@ class Ui implements IUi, Shell {
   private roomT = 0;
   /** Looks where the page leaves room for the car: when a screen opens, and four times a second, because lines come and go and phones are turned. */
   private clearing(): void { this.roomT = 0.25; const f = this.scr[this.cur]?.free?.(), W = stage.w, H = stage.h; (this.g.camera as Game['camera'] & { room: Room | null }).room = f && f[2] - f[0] > W * 0.15 && f[3] - f[1] > H * 0.15 ? [f[0] / W, f[1] / H, f[2] / W, f[3] / H] : null; }
-  update(_dt: number, realDt: number): void { { const fly = this.cur === 'hud' && this.g.modes?.view?.phase === 'intro'; if (fly !== this.flying) { this.flying = fly; this.touch.root.classList.toggle('fly', fly); } }
+  update(_dt: number, realDt: number, alpha = 1): void { { const fly = this.cur === 'hud' && this.g.modes?.view?.phase === 'intro'; if (fly !== this.flying) { this.flying = fly; this.touch.root.classList.toggle('fly', fly); } }
     const t0 = performance.now(); this.relayout(); if (this.tilting) { this.touch.tilt.check(); if (this.touch.tilt.state === 'missing') this.noTilt(); } /* allowed, but nothing comes */
     if (this.cur === 'hud') {
-      this.touch.setVisible(layout.touch && !this.hud.handsOff); this.touch.update(realDt); this.hud.calm(this.touch.calm); this.hud.update(realDt); if (this.g.playing) this.watch.update(realDt); const ph = this.g.modes.view.crash?.phase; if (this.g.playing && !this.hud.handsOff && ph !== 'arrive') { if (ph === 'crash' && this.coachPhase !== ph) this.coach.quiet(); this.coach.update(realDt); } else this.coach.quiet(); this.coachPhase = ph;
+      this.touch.setVisible(layout.touch && !this.hud.handsOff); this.touch.update(realDt); this.hud.calm(this.touch.calm); this.hud.update(realDt, alpha); if (this.g.playing) this.watch.update(realDt); const ph = this.g.modes.view.crash?.phase; if (this.g.playing && !this.hud.handsOff && ph !== 'arrive') { if (ph === 'crash' && this.coachPhase !== ph) this.coach.quiet(); this.coach.update(realDt); } else this.coach.quiet(); this.coachPhase = ph;
       const n = this.hud.crash.nav; if (n !== this.over) { this.over = n; if (n) { this.nav.forget(n); this.nav.enter(n); this.nav.blockUntil = performance.now() + GUARD; } else this.nav.cur?.classList.remove('foc'); } if (n) this.nav.poll(t0 / 1000); this.padMap();
     }
     else { this.frame(realDt); this.nav.poll(t0 / 1000); this.scr[this.cur]?.update?.(realDt); }

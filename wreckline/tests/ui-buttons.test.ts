@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const SIZES: [number, number][] = [[844, 390], [667, 375]];
-const SCREENS = ['title', 'menu', 'events', 'events;mode=arena', 'garage', 'garage;tab=a', 'garage;tab=tune', 'garage;car=nightbus', 'settings', 'settings;page=comfort', 'settings;page=sound', 'settings;page=screen', 'settings;page=data', 'pause', 'results', 'results;cards', 'results;cards;keys', 'map;free', 'map;free;hunt', 'crashsites', 'club', 'hud-done'];
+const SCREENS = ['title', 'menu', 'events', 'events;mode=arena', 'garage', 'garage;tab=a', 'garage;tab=tune', 'garage;tab=gear', 'garage;car=nightbus', 'settings', 'settings;page=comfort', 'settings;page=sound', 'settings;page=screen', 'settings;page=data', 'pause', 'results', 'results;cards', 'results;cards;keys', 'map;free', 'map;free;hunt', 'crashsites', 'club', 'hud-done'];
 /* eslint-disable @typescript-eslint/no-explicit-any */
 let browser: any, server: any, url = '';
 

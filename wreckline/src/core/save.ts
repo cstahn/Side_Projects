@@ -145,7 +145,7 @@ export function createSave(storage: Store | null | undefined = browserStore()): 
     touch: () => writer.touch(),
     flush: () => { writer.touch(); writer.flush(); },
     reset() {
-      for (const k of ['was', 'early', 'rules', 'words', 'club'] as const) delete data[k]; Object.assign(data, newSave());
+      for (const k of ['was', 'early', 'rules', 'words', 'club', 'gear'] as const) delete data[k]; Object.assign(data, newSave());
       writer.cancel(); ok = put(SAVE_KEY, JSON.stringify(data));
       try { storage?.removeItem(SAVE_KEY + '.bak'); } catch { /* nothing to remove */ }
     },

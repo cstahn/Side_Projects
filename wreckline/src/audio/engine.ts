@@ -1,5 +1,5 @@
 import { clamp, clamp01, damp, lerp, smooth } from '../core/math';
-import type { EngineState } from '../core/contracts';
+import type { Drive } from './gearbox';
 import type { ActorId, V3 } from '../core/types';
 import type { Bank } from './bank';
 import type { FileId } from './files';
@@ -86,7 +86,7 @@ export interface OtherCar { id: ActorId; pos: V3; vel: V3; rpm: number; load: nu
 /** Everything that hums: the player's car and what it does to the road and air, up to four other cars, and the weather. */
 export class Engines {
   private motor: Motor | null = null; private beds: Record<string, Bed>; private others: Other[] = [];
-  private gear = 1; private dip = 0; private spool = 0; private wasLoad = 0; private wasBoost = 0; private popAt = 0; private popRest = 0; private pops = 0; private wob = 0; private speedUp = 0; private skid = 0; private stale = 0;
+  private gear = 1; private dip = 0; private spool = 0; private wasLoad = 0; private wasBoost = 0; private popAt = 0; private popRest = 0; private pops = 0; private wob = 0; private speedUp = 0; private skid = 0; private stale = 0; /** 0..1: gas away and the engine holds the car back. */ private drag = 0; private spit = 0; /** 1 after work, runs out in four seconds of rolling: then there is no petrol left in the pipe. */ private hot = 0;
   /** Slow motion pitch. */ warp = 1; /** 0 open sky .. 1 inside a tunnel: tyres and engine come back off the walls, the weather stays outside. */ roofed = 0;
   /** Extra one-shots (gear clunk, backfire, blow-off) go through the effect mixer. */
   onShot: (name: string, vol: number, rate: number) => void = () => {};
@@ -96,35 +96,38 @@ export class Engines {
 
   constructor(private ctx: BaseAudioContext, private bank: Bank, private ear: Ear, private own: AudioNode, traffic: AudioNode, air: AudioNode) {
     const bed = (n: string, to: AudioNode) => new Bed(ctx, bank, n, to);
-    this.beds = { skid: bed('skid', own), skid_low: bed('skid_low', own), skid_wet: bed('skid_wet', own), scrape: bed('scrape', own), boost: bed('boost', own), turbo: bed('turbo', own), wind: bed('wind', air), road: bed('road', air), rain: bed('rain', air), gale: bed('gale', air), city: bed('city', air) };
+    this.beds = { skid: bed('skid', own), skid_low: bed('skid_low', own), skid_wet: bed('skid_wet', own), scrape: bed('scrape', own), brake: bed('brake', own), boost: bed('boost', own), turbo: bed('turbo', own), wind: bed('wind', air), road: bed('road', air), rain: bed('rain', air), gale: bed('gale', air), city: bed('city', air) };
     for (let i = 0; i < 4; i++) { const g = ctx.createGain(); g.gain.value = 0; let pan: StereoPannerNode | null = null; if (typeof ctx.createStereoPanner === 'function') { pan = ctx.createStereoPanner(); g.connect(pan); pan.connect(traffic); } else g.connect(traffic); this.others.push({ id: -1, m: null, voice: '', g, pan, vol: new Dial(g.gain, 0), pd: pan ? new Dial(pan.pan, 0) : null, seen: 0, idle: 0 }); }
   }
 
   /** Seconds without a car. */ private off = 0;
   /** Every frame. null = no car. dt in real seconds. */
-  own_(s: EngineState | null, voice: string, dt: number): void {
+  own_(s: Drive | null, voice: string, dt: number): void {
     if (s && (!this.motor || this.motor.voice !== voice)) { this.motor?.kill(0.15); this.motor = null; if (this.bank.has(engineFiles(voiceBase(voice), false))) { this.motor = new Motor(this.ctx, this.bank, voice, this.own, false); if (!this.motor.ok) { this.motor.kill(0); this.motor = null; } this.info.voice = voice; } } // not there yet: silent for a moment
     const B = this.beds, m = this.motor;
     this.off = s ? 0 : this.off + dt; if (m && this.off > 4) { m.kill(0.05); this.motor = null; return; } // nobody has driven for a while
-    if (!s || !m) { m?.set(0.05, 0, 0, 1, 800, 0.12); for (const k of ['skid', 'skid_low', 'skid_wet', 'scrape', 'boost', 'turbo', 'wind', 'road']) B[k].set(0, 1, 18000, 0.12); this.spool = 0; this.wasLoad = 0; this.wasBoost = 0; return; }
+    if (!s || !m) { m?.set(0.05, 0, 0, 1, 800, 0.12); for (const k of ['skid', 'skid_low', 'skid_wet', 'scrape', 'brake', 'boost', 'turbo', 'wind', 'road']) B[k].set(0, 1, 18000, 0.12); this.spool = 0; this.wasLoad = 0; this.wasBoost = 0; return; }
     const v = V[m.base], w = this.warp, rpm = clamp(s.rpm, 0, 1.08), load = clamp01(s.load), boost = clamp01(s.boost), now = this.ctx.currentTime;
     // gear change: a short hole in the sound, a clunk, and unburnt fuel when it was working hard
     if (s.gear !== this.gear) { const up = s.gear > this.gear; this.gear = s.gear; this.dip = up ? 1 : 0.5; if (s.gear > 0 && (up || this.dip === 0.5 && load > 0.3)) this.onShot('gear', up ? 1 : 0.7, 1); if (up && this.wasLoad > 0.6 && now > this.popRest && Math.random() < v.pops * 0.35) { this.pops = 1; this.popAt = now + 0.05; this.popRest = now + 2.5; } if (up && this.spool > 0.6 && v.blow) this.onShot('blowoff', 0.55 * v.blow, 1.1); }
     this.dip = damp(this.dip, 0, 13, dt);
     const lift = this.wasLoad > 0.55 && load < 0.25; if (lift) { this.wasLoad = load; if (rpm > 0.55 && now > this.popRest && Math.random() < v.pops) { this.popRest = now + 2.5; this.pops = 1 + Math.floor(Math.random() * 3 * v.pops + rpm); this.popAt = now + 0.09; } if (this.spool > 0.5 && v.blow) this.onShot('blowoff', v.blow * (0.5 + this.spool * 0.6), m.base === 'diesel' ? 0.75 : 1); }
     else this.wasLoad = damp(this.wasLoad, load, load > this.wasLoad ? 20 : 4, dt);
+    // The gas is a button now, and letting go of it is how one slows down: the engine has to say so. It drops back, hums deep under its own drag and spits a little; a diesel flutters instead.
+    const hold = s.coast && load < 0.3 && boost < 0.3 && !s.air ? smooth(0.22, 0.6, rpm) * smooth(6, 16, s.speed) : 0; this.drag = damp(this.drag, hold, hold > this.drag ? 5 : 12, dt);
+    this.hot = load > 0.5 ? 1 : Math.max(0, this.hot - dt / 4); if (hold > 0.35 && this.drag > 0.3 && this.hot > 0) { if ((this.spit -= dt) <= 0) { this.spit = 0.75 + Math.random() * 0.9; const k = v.pops > 0.2 ? 0.45 + 0.55 * v.pops : 0.6; this.onShot('crackle', k * hold * (0.75 + Math.random() * 0.4), (v.pops > 0.2 ? 0.92 : 0.6) + 0.2 * rpm); } } else this.spit = Math.min(this.spit, 0.12);
     if (this.wasBoost > 0.6 && boost < 0.3 && v.pops > 0.2 && now > this.popRest) { this.popRest = now + 2.5; this.pops = 2; this.popAt = now + 0.06; } this.wasBoost = boost;
     if (this.pops > 0 && now >= this.popAt) { this.pops--; this.popAt = now + 0.05 + Math.random() * 0.13; this.onShot('backfire', 0.5 + Math.random() * 0.6, 0.9 + Math.random() * 0.25); }
     this.spool = damp(this.spool, clamp01(load * smooth(0.18, 0.75, rpm) + boost * 0.3), load > 0.4 ? 1.9 : 4.5, dt);
     this.wob += dt * (5 + rpm * 9); const shake = 1 + (Math.sin(this.wob * 6.1) + Math.sin(this.wob * 9.7 + 1)) * (0.004 + 0.006 * (1 - rpm)) + boost * 0.012 * Math.sin(this.wob * 23); // no engine turns perfectly evenly
-    const loud = (0.34 + 0.34 * rpm + 0.32 * load) * (1 - this.dip * 0.62) * (1 + boost * 0.3) * (s.air ? 0.92 : 1), bright = (900 + 4200 * rpm + 9500 * load * (0.35 + rpm)) * (0.35 + 0.65 * w);
+    const loud = (0.34 + 0.34 * rpm + 0.32 * load + 0.1 * this.drag * (1 + 0.35 * Math.sin(this.wob * 9))) * (1 - this.dip * 0.62) * (1 + boost * 0.3) * (s.air ? 0.92 : 1), bright = (900 + 4200 * rpm + 9500 * load * (0.35 + rpm)) * (0.35 + 0.65 * w);
     m.set(rpm, load * (1 - this.dip), loud * 0.62, shake * lerp(0.6, 1, w), bright);
     B.turbo.set(v.turbo * this.spool * this.spool * 0.10 * (1 - this.dip * 0.7), (0.42 + 0.72 * this.spool) * (m.base === 'diesel' ? 0.7 : 1) * lerp(0.6, 1, w), 16000, 0.05);
     B.boost.set(boost * 0.55, (0.86 + 0.24 * clamp01(s.speed / 80)) * lerp(0.55, 1, w), lerp(1400, 14000, boost) * w, 0.05);
     const sp = clamp01(s.speed / 82); B.wind.set(sp * sp * (s.air ? 1.5 : 1) * 1.05, (0.62 + 0.75 * sp) * lerp(0.6, 1, w), 500 + 7500 * sp * w, 0.12); B.road.set((s.air ? 0 : 1) * Math.pow(sp, 1.4) * (1 - 0.4 * clamp01(s.wet)) * (0.75 + 0.55 * this.roofed), (0.55 + 0.7 * sp) * lerp(0.6, 1, w), 700 + 5200 * sp * w, s.air ? 0.04 : 0.08);
     this.skid = damp(this.skid, s.air ? 0 : clamp01(s.skid), s.skid > this.skid ? 18 : 10, dt); const k = this.skid, wet = clamp01(s.wet), fast = smooth(3, 16, s.speed);
     B.skid.set(smooth(0.28, 0.8, k) * fast * (1 - 0.72 * wet) * 0.5, (0.80 + 0.26 * k + 0.05 * Math.sin(this.wob * 1.3)) * lerp(0.6, 1, w), 9000 * (0.3 + 0.7 * w), 0.04); B.skid_low.set(smooth(0.03, 0.35, k) * fast * (1 - 0.5 * wet) * 0.42, (0.8 + 0.4 * clamp01(s.speed / 60)) * lerp(0.6, 1, w), 7000, 0.05);
-    B.skid_wet.set((smooth(0.05, 0.6, k) * 0.5 + 0.2 * sp) * wet * (s.air ? 0 : 1), (0.75 + 0.45 * sp) * lerp(0.6, 1, w), 11000, 0.07); B.scrape.set(clamp01(s.scrape) * 0.85, (0.72 + 0.5 * clamp01(s.speed / 60)) * lerp(0.6, 1, w), 12000 * (0.3 + 0.7 * w), 0.035);
+    B.skid_wet.set((smooth(0.05, 0.6, k) * 0.5 + 0.2 * sp) * wet * (s.air ? 0 : 1), (0.75 + 0.45 * sp) * lerp(0.6, 1, w), 11000, 0.07); B.brake.set(Math.pow(clamp01(s.brake ?? 0), 1.3) * (0.35 + 0.65 * sp) * (1 - 0.45 * wet) * 0.85, (0.72 + 0.5 * sp) * lerp(0.6, 1, w), 900 + 5200 * clamp01(s.brake ?? 0) * w, 0.07); B.scrape.set(clamp01(s.scrape) * 0.85, (0.72 + 0.5 * clamp01(s.speed / 60)) * lerp(0.6, 1, w), 12000 * (0.3 + 0.7 * w), 0.035);
     this.info.spool = this.spool; this.info.rpm = rpm; this.info.load = load;
   }
 

@@ -36,6 +36,7 @@ import { has, SPRINKLE, Sweep, TANK } from '../../vehicle/talents';
 import { DRESSING } from './sites-glasshouse';
 import { PROPS } from '../../world/propdefs';
 import { FEEL } from '../../vehicle/feel';
+import { HOUSE } from '../../score/tuning';
 
 type Phase = CrashView['phase'];
 /** What the interface needs besides CrashView: how many whole seconds the player still has, in the last ones; 0 = nothing to count. */ export interface Clock { secs?: number }
@@ -94,15 +95,16 @@ export class CrashMode implements Rules {
     // booked after the step (settle): only then it is known who touched whom
     on('wreck', (e) => { const v = e.victim; if (v.kind === 'traffic' && !this.early && this.near(v.pos)) this.broken_.push({ v, by: e.by === 1 && e.cause === 'setpiece' }); });
     on('smash', (e) => {
-      if (!this.near(e.pos) || (this.early && e.instigator !== 1)) return; const glass = e.material === 'glass', f = clamp(e.force, 0.6, 2), worth = Bill.prop(e.value) * (glass ? 1 : f), own = this.mine(e.instigator, e.pos), p = this.bill.prop(e.value, f, glass, own);
+      if (!this.near(e.pos) || (this.early && e.instigator !== 1)) return; const glass = e.type === 'house_wall' ? 'wall' : PROPS[e.type]?.hung ? 'front' : e.material === 'glass', f = clamp(e.force, 0.6, 2), worth = Bill.prop(e.value) * (glass ? 1 : f), own = this.mine(e.instigator, e.pos), p = this.bill.prop(e.value, f, glass, own);
       if (worth > 3_000) this.show.money(e.pos, worth); if (worth > 12_000) this.stir(0.8); if (own && p > 24_000) this.tag(p, e.pos, 1.2); const at = { x: e.pos.x, y: e.pos.y, z: e.pos.z }; if (own) { this.work.list.push({ def: e.type, id: -1, at, ...this.how(e.pos) }); if (PROPS[e.type]?.effect === 'explode' && this.handy(at, 9)) { if (this.dist(at) < 9 && this.bill.lit) this.litAt = this.since; this.light(at, FUSE); } } else if (this.phase === 'crash') this.gone.push({ def: e.type, id: -1, at, r: 0 });
     });
     on('explosion', (e) => {
       if (!this.near(e.pos) || (this.early && e.instigator !== 1)) return; const S = this.show; if (S.licking) { this.stir(); return; } /* the fire that waits for the star attraction: a warning, not on the bill */ const k = clamp(e.radius / 6, 0.6, 3), own = this.mine(e.instigator, e.pos); if (S.banging) this.bill.ember(S.bangs); else this.bill.blast(k, own);
       S.money(e.pos, BILL.blast * k * (S.banging ? 0.4 * (1 + BILL.chain * (S.bangs - 1)) : 1)); this.stir(); if (this.phase !== 'crash') return; S.spread(e.pos, e.radius); if (!own && !S.banging && !this.lastBang) this.gone.push({ def: '', id: -1, at: { x: e.pos.x, y: e.pos.y, z: e.pos.z }, r: e.radius });
     });
-    on('setPieceFired', (e) => { this.stir(); if (e.by === 1 && (this.work.warm || this.lighting) && !this.show.staging) { this.ownPiece.add(e.id); this.fired.push(e.id); } else this.gone.push({ def: e.id, id: -2, at: e.pos, r: 0 }); /* what the fire at the end brings down is no step of the plan */ this.show.more(RUN.perPiece); this.director.veil.fallen(e.id); this.director.piece(e.id, e.pos); if (this.ownPiece.has(e.id) || this.site!.plan.some((p) => p.ref === e.id)) { this.falls = { id: e.id, pos: e.pos, t: this.since }; if (this.lastBang || (this.crash.fast && this.show.staging)) this.turnTo(e.id); } this.silence = -0.5; if (!this.lastBang) g.fx.slowmo(0.45, 0.5, 0.5); /* in the finale nobody waits for it in slow motion */ });
+    on('setPieceFired', (e) => { this.stir(); if (e.by === 1 && (this.work.warm || this.lighting) && !this.show.staging) { this.ownPiece.add(e.id); this.fired.push(e.id); } else this.gone.push({ def: e.id, id: -2, at: e.pos, r: 0 }); /* what the fire at the end brings down is no step of the plan */ this.show.more(RUN.perPiece); this.director.veil.fallen(e.id); this.director.piece(e.id, e.pos); if (this.ownPiece.has(e.id) || this.site!.plan.some((p) => p.ref === e.id)) { this.falls = { id: e.id, pos: e.pos, t: this.since }; if (this.lastBang || this.crash.fast) this.turnTo(e.id); /* after FINISH also what a chain of bangs fells by itself: the pumps of LAST GASP stand near the tanker */ } this.silence = -0.5; if (!this.lastBang) g.fx.slowmo(0.45, 0.5, 0.5); /* in the finale nobody waits for it in slow motion */ });
     on('setPieceLanded', (e) => this.down(e.id, e.pos));
+    on('houseDown', (e) => this.shut(e));
   }
   /** A thing breaks in the player's name: is it the wreck that does it, or their BOOM? Glass far away takes a moment to hear of a blast. */
   private how(at: V3): { self: boolean; boom: boolean } { const t = this.since - this.boomAt; return { self: this.work.hand && this.dist(at) < 7 && t > 0.4, boom: t < BOOM.glass && this.ownBoom }; } /** The last BOOM was the player's, not the one that ends every run. */ private ownBoom = false;
@@ -141,6 +143,8 @@ export class CrashMode implements Rules {
     const i = this.site!.plan.findIndex((q) => q.kind === 'setpiece' && q.ref === id), tip = own || i < 0 ? 0 : this.tip(i); if (tip) g.ui.callout('Lucky bonus', `The fire got ${this.site!.plan[i].name}, +${money(tip)}`, 'cool'); else g.ui.callout(big(p), up, 'hot'); /* the call-out says the price: no tag beside it */
   }
   private paid = new Set<string>();
+  /** A house is closed for good. */
+  private shut(e: EventMap['houseDown']): void { if (!this.near(e.pos) || (this.early && e.by !== 1)) return; const own = this.mine(e.by, e.pos), p = this.bill.house(e.size, own), up = own && this.bill.houses <= BILL.houses ? this.raise(1) : ''; this.stir(); this.show.more(RUN.perHouse); this.show.money(e.pos, p); if (own) { this.m.g.ui.callout(HOUSE[e.size].say, [big(p), up].filter(Boolean).join(', '), 'hot'); this.say('house', 2); } }
   /** Good steering pays: everything counts once when the player's wreck hits it, and every second one raises the whole bill. */
   private bullseye(v: Vehicle): void { if (v.wrecked && !this.fresh.has(v.id)) { const p = this.bill.again(v.def.id); this.show.money(v.pos, p); this.tag(p, v.pos, 1.8); } this.log.direct++; this.show.more(RUN.perHit); if (this.log.direct % BILL.perMult) return; if (this.raise(1)) this.m.g.ui.callout(`BILL x${this.bill.mult}`, `${this.log.direct} hit by hand`, 'hot'); }
   /** Who did it: hits count as the player's own while they lean on the stick, after a blast, after the first hit. Lying in the road and being run into is not skill. */ private work = new Deeds();
@@ -214,8 +218,8 @@ export class CrashMode implements Rules {
   /** Take our cars off the road. */
   private tow(): void { const V = this.m.g.vehicles; this.feed.clear(); for (const { v, id } of this.parkedV) if (V.byId(id) === v) V.despawn(v); this.parkedV.length = 0; const F = this.m.g.setpieces as Fall; F.aim = F.hold = null; (this.m.g.props as Kept).hold = null; this.kept.clear(); }
 
-  /** What the player had earned in the open city when they turned in here. A crash is paid by its bill: the points and the chain that the score keeps counting meanwhile are not city points. */ private city = { score: 0, wrecks: 0, smashes: 0, bestChain: 0, mayhem: 0 };
-  private arriveClean(): void { const S = this.m.g.score, T = this.m.tally; if (this.phase !== 'cruise' && this.phase !== 'arrive') return; S?.bank?.(true); this.city = { score: S?.total ?? 0, wrecks: T.wrecks, smashes: T.smashes, bestChain: T.bestChain, mayhem: S?.mayhem ?? 0 }; }
+  /** What the player had earned in the open city when they turned in here. A crash is paid by its bill: the points and the chain that the score keeps counting meanwhile are not city points. */ private city = { score: 0, wrecks: 0, smashes: 0, bestChain: 0, houses: 0, mayhem: 0 };
+  private arriveClean(): void { const S = this.m.g.score, T = this.m.tally; if (this.phase !== 'cruise' && this.phase !== 'arrive') return; S?.bank?.(true); this.city = { score: S?.total ?? 0, wrecks: T.wrecks, smashes: T.smashes, bestChain: T.bestChain, houses: T.houses, mayhem: S?.mayhem ?? 0 }; }
   /** Back in the city with exactly that, and no chain running. */
   private leaveClean(): void { const S = this.m.g.score as unknown as { reset?(): void; carry?(n: number): void; addMayhem?(n: number): void; mayhem: number } | undefined, { score, mayhem, ...tally } = this.city; S?.reset?.(); S?.carry?.(score); S?.addMayhem?.(Math.max(0, mayhem - S.mayhem)); Object.assign(this.m.tally, tally); }
   private guide(): void {

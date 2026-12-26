@@ -15,6 +15,7 @@ export interface SoundDef {
   /** Share sent to the street echo. */ echo?: number;
   /** Played flat to the player, not through the world (menus, score). */ ui?: boolean;
   /** Seconds for which it keeps the roof up (voices.ts): how long everything smaller stays out of its way. */ hold?: number;
+  /** After so many seconds its tail steps back to a third: the next one of a chain is on its way, and the valley between them is what makes a beat. */ tight?: number;
   /** Quieten the music: [amount, seconds]. For interface sounds; what happens in the world does it through the roof. */ duck?: [number, number];
   /** Goes round the compressor that all crashes share, on a voice of its own: for the hit everybody has been waiting for. */ front?: boolean;
   /** Travels at (gently exaggerated) speed of sound. */ late?: boolean;
@@ -51,7 +52,28 @@ export const SOUNDS: Record<string, SoundDef> = {
   tyre_pop: D('tyre_pop', 0.6, 4, { jit: 0.06, max: 2, gap: 0.1, near: 9, far: 130, echo: 0.2 }),
   // ---------------------------------------------------------------- big things
   explosion: D('explosion', 1.1, 9, { jit: 0.07, max: 3, gap: 0.1, near: 26, far: 560, echo: 0.4, hold: 0.32, late: true }),
+  /** The same in the middle of a chain. */ bang_beat: D('explosion', 1.15, 9, { jit: 0.02, max: 3, gap: 0.1, near: 26, far: 560, echo: 0.24, hold: 0.2, late: true, tight: 0.13 }),
   explosion_big: D('explosion_big', 1.5, 10, { jit: 0.05, max: 2, gap: 0.2, near: 38, far: 950, echo: 0.46, hold: 0.6, late: true, front: true }),
+  // v0.4, by size and distance, see blast() in wiring.ts. S is a pop, M a bang, L a bang with a tear in front, XL also rolls away; from far off all of them are a dull thud
+  pop: D('pop', 0.85, 8, { jit: 0.06, max: 3, gap: 0.08, near: 18, far: 320, echo: 0.3, hold: 0.16, late: true }),
+  /** The tear in front of a bang close by. */ crack: D('crack', 0.8, 8, { jit: 0.06, max: 2, gap: 0.1, near: 14, far: 90, echo: 0.24 }),
+  /** Petrol takes fire. */ whoomp: D('whoomp', 0.8, 7, { jit: 0.06, max: 2, gap: 0.12, near: 20, far: 260, echo: 0.22 }),
+  /** The smaller bang beside a blast: softer and deeper than the first. */ bang_second: D('whoomp', 0.62, 6, { rate: 0.74, jit: 0.08, max: 2, gap: 0.12, near: 20, far: 240, echo: 0.34, late: true }),
+  roll: D('roll', 0.8, 8, { jit: 0.05, max: 1, gap: 1.5, near: 90, far: 1500, echo: 0.2 }),
+  boom_far: D('boom_far', 0.62, 5, { jit: 0.08, max: 2, gap: 0.3, near: 70, far: 1200, echo: 0.3, late: true }),
+  firework: D('firework', 0.95, 8, { jit: 0.07, max: 3, gap: 0.1, near: 22, far: 420, echo: 0.36, hold: 0.2, late: true }),
+  whistle: D('whistle', 0.4, 6, { jit: 0.05, max: 3, gap: 0.1, near: 13, far: 170, echo: 0.16 }),
+  fuse: D('fuse', 0.42, 6, { jit: 0.05, max: 2, gap: 0.3, near: 14, far: 140, echo: 0.1 }),
+  arc: D('arc', 0.4, 6, { jit: 0.07, max: 2, gap: 0.12, near: 15, far: 170, echo: 0.2 }),
+  gasjet: D('gasjet', 0.5, 6, { max: 1, near: 14, far: 170, echo: 0.12, loop: true }),
+  /** Parked cars complain, two at a time and each in its own voice (vehicle/cookoff.ts). */ alarm_a: D('alarm_a', 0.27, 4, { max: 1, near: 14, far: 170, echo: 0.3, loop: true }), alarm_b: D('alarm_b', 0.25, 4, { max: 1, near: 14, far: 170, echo: 0.3, loop: true }),
+  // houses: it groans, its walls go in the sound of what they are made of, the last thump
+  groan: D('groan', 0.75, 8, { jit: 0.06, max: 2, gap: 0.5, near: 26, far: 260, echo: 0.32 }),
+  timber: D('timber', 0.72, 7, { jit: 0.08, max: 2, gap: 0.2, near: 18, far: 220, echo: 0.2 }),
+  bricks: D('bricks', 0.78, 7, { jit: 0.08, max: 3, gap: 0.12, near: 18, far: 220, echo: 0.22 }),
+  sheet: D('sheet', 0.62, 7, { jit: 0.08, max: 2, gap: 0.2, near: 18, far: 240, echo: 0.28 }),
+  /** A hole in a wall. */ breach: D('breach', 0.8, 7, { jit: 0.08, max: 3, gap: 0.12, near: 16, far: 200, echo: 0.2, hold: 0.08 }),
+  slump: D('slump', 1.3, 9, { jit: 0.05, max: 2, gap: 0.5, near: 30, far: 420, echo: 0.36, hold: 0.3 }),
   shockwave: D('shockwave', 1.2, 8, { max: 3, gap: 0.1, near: 22, far: 300, echo: 0.3, hold: 0.25 }),
   crane_groan: D('crane_groan', 0.85, 8, { jit: 0.05, max: 2, gap: 0.7, near: 40, far: 420, echo: 0.38 }),
   cable_snap: D('cable_snap', 0.8, 7, { jit: 0.06, max: 2, gap: 0.3, near: 30, far: 320, echo: 0.38 }),
@@ -63,6 +85,9 @@ export const SOUNDS: Record<string, SoundDef> = {
   whoosh_near: D('whoosh_near', 0.9, 7, { jit: 0.08, max: 3, gap: 0.12, near: 14, far: 60, hold: 0.05 }),
   land: D('land', 0.6, 5, { jit: 0.08, max: 2, gap: 0.12, near: 9, far: 80, echo: 0.06 }),
   land_hard: D('land_hard', 1.1, 7, { jit: 0.07, max: 2, gap: 0.15, near: 11, far: 130, echo: 0.14, hold: 0.06 }),
+  turbo_end: D('turbo_end', 0.42, 4, { jit: 0.05, max: 1, gap: 0.2, near: 9, far: 60, echo: 0.08 }),
+  /** Nothing left in the bar: two coughs. */ turbo_dry: D('turbo_dry', 0.8, 7, { max: 1, gap: 0.3, ui: true }),
+  /** Gas away at high revs. */ crackle: D('crackle', 0.72, 3, { jit: 0.1, max: 1, gap: 0.3, near: 8, far: 50, echo: 0.14 }),
   suspension: D('suspension', 0.36, 1, { jit: 0.12, max: 2, gap: 0.14, near: 8, far: 40 }),
   backfire: D('backfire', 0.42, 3, { jit: 0.12, max: 4, gap: 0.03, near: 8, far: 110, echo: 0.2 }),
   blowoff: D('blowoff', 0.26, 3, { jit: 0.06, max: 2, gap: 0.2, near: 7, far: 60, echo: 0.08 }),
@@ -101,6 +126,8 @@ export const SOUNDS: Record<string, SoundDef> = {
   powerdown: D('powerdown', 0.6, 7, { max: 1, gap: 0.3, near: 30, far: 200, echo: 0.2 }),
   zap: D('zap', 0.56, 4, { jit: 0.08, max: 3, gap: 0.05, near: 12, far: 140, echo: 0.2 }),
   hook: D('hook', 0.55, 7, { max: 2, gap: 0.2, near: 12, far: 120, echo: 0.14 }),
+  ball_roll: D('ball_roll', 0.6, 6, { max: 1, near: 14, far: 150, echo: 0.14, loop: true }),
+  /** One more shot is ready. */ loaded: D('loaded', 0.75, 5, { max: 1, gap: 0.15, ui: true }),
   bowl: D('bowl', 0.8, 6, { max: 2, gap: 0.2, near: 24, far: 200, echo: 0.28 }),
   // ---------------------------------------------------------------- interface
   ui_tap: D('ui_tap', 0.7, 5, { max: 2, gap: 0.03, ui: true }),

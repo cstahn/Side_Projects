@@ -17,7 +17,7 @@ export const COOK = {
   /** Wrecks further away than this only burn: nobody would see it, and it would cost one of the fourteen. */ far: 120,
   fuse: [0.9, 1.8], parked: [0.7, 1.1], /** Fuses at a time, and cook-offs a minute. */ most: 4, minute: 14, radius: 7, power: 9, /** Seconds of hissing before it goes. */ hiss: 0.5, /** What a blast lights beyond its own radius. */ jump: 4,
   tanker: { fuse: 1, radius: 16, power: 20 }, bottles: { from: 5, to: 7, radius: 4.5, power: 6, fuse: 0.8, beat: 0.34 },
-  /** Parked cars: from this speed of the thing that hit them on they catch fire; below it the alarm goes, for so long. */ hard: 14, alarm: 8, /** Metres a second the wreck hops. */ hop: [3, 5],
+  /** Parked cars: from this speed of the thing that hit them on they catch fire; below it the alarm goes, for so long. */ hard: 14, alarm: 6, /** Metres a second the wreck hops. */ hop: [3, 5],
 } as const;
 /** The lorry with gas bottles is an ordinary box truck in this colour (traffic/traffic.ts sends one now and then). */
 export const BOTTLE_PAINT = 0xf0690f;
@@ -32,7 +32,7 @@ const Q: V3 = { x: 0, y: 0, z: 0 }, W: V3 = { x: 0, y: 0, z: 0 };
 const at = (v: Vehicle, x: number, y: number, z: number, o: V3): V3 => { const r = v.right, u = v.up, f = v.fwd; o.x = v.pos.x + r.x * x + u.x * y - f.x * z; o.y = v.pos.y + r.y * x + u.y * y - f.y * z; o.z = v.pos.z + r.z * x + u.z * y - f.z * z; return o; };
 
 export class Cookoff {
-  readonly fuses: Fuse[] = []; private times: number[] = []; private burnt = new WeakMap<Vehicle, number>(); private hops: Fuse[] = []; private alarms: { r: Loose; uid: number; p: V3; t: number; next: number }[] = []; /** Parked cars that lie about and have not burned yet. */ private strays: { r: Loose; uid: number }[] = [];
+  readonly fuses: Fuse[] = []; private times: number[] = []; private burnt = new WeakMap<Vehicle, number>(); private hops: Fuse[] = []; private alarms: { r: Loose; uid: number; p: V3; t: number; /** Which of the two voices; both taken: only the lamps blink. */ voice: string }[] = []; /** Parked cars that lie about and have not burned yet. */ private strays: { r: Loose; uid: number }[] = [];
   /** A gas bottle takes off (world/propboom.ts). */ rocket: (p: V3, by: ActorId) => void = () => {};
   constructor(private g: Game, private c: Conductor) {
     g.events.on('wreck', (e) => { const v = e.victim as Car; if (isTanker(v) || isBottles(v)) this.light(v, e.by, true); else if (e.force > COOK.force && this.live && v.kind !== 'player') this.fresh.push({ v, id: v.id, by: e.by, t: 0 }); });
@@ -60,7 +60,7 @@ export class Cookoff {
   }
   /** A parked car was hit (world/propboom.ts): hard enough, or by a blast, and it burns; only pushed, and the alarm goes. */
   parked(r: Loose | null, p: V3, by: ActorId, hard: boolean): void {
-    if (!this.live) return; if (!hard) { if (r) this.strays.push({ r, uid: r.uid }); if (r && this.alarms.length < 3) this.alarms.push({ r, uid: r.uid, p: { ...p }, t: COOK.alarm, next: 0 }); return; } if (!this.room() || this.wet(p)) { if (r) this.strays.push({ r, uid: r.uid }); return; }
+    if (!this.live) return; if (!hard) { if (r) this.strays.push({ r, uid: r.uid }); if (r && this.alarms.length < 3) this.alarms.push({ r, uid: r.uid, p: { ...p }, t: COOK.alarm, voice: ['alarm_a', 'alarm_b'].find((n) => !this.alarms.some((a) => a.voice === n)) ?? '' }); return; } if (!this.room() || this.wet(p)) { if (r) this.strays.push({ r, uid: r.uid }); return; }
     this.times.push(this.g.time.now); const f: Fuse = { what: 'parked', v: null, id: 0, r, uid: r?.uid ?? 0, parts: [], by, t: 0, len: 0, puff: 0, hissed: false }; f.len = this.fuse(p, r?.vel ?? W, COOK.parked); Q.x = p.x; Q.y = p.y; Q.z = p.z; this.part(f, f.len, COOK.radius, COOK.power, 0, 0, 0, () => this.burst(f), Q); this.fuses.push(f);
   }
   private part(f: Fuse, wait: number, radius: number, power: number, x: number, y: number, z: number, then: (s: Slot) => void, p?: V3): void {
@@ -79,12 +79,12 @@ export class Cookoff {
     for (let i = this.fuses.length - 1; i >= 0; i--) {
       const f = this.fuses[i], v = f.v; f.t += dt; const lost = this.gone(f), wet = !lost && this.wet(v ? v.pos : f.parts[0].s.pos); if (lost || wet || !f.parts.some((p) => p.s.on)) { for (const p of f.parts) p.s.on = false; this.fuses.splice(i, 1); continue; } // a car that is taken away takes its fuse with it, and water puts it out
       for (const p of f.parts) if (p.s.on) { if (v) at(v, p.x, p.y, p.z, p.s.pos); else if (f.r) { p.s.pos.x = f.r.p.x; p.s.pos.y = f.r.p.y; p.s.pos.z = f.r.p.z; } }
-      const k = clamp(f.t / f.len, 0, 1); if (!f.hissed && f.len - f.t < (f.what === 'tanker' ? 0.95 : COOK.hiss)) { f.hissed = true; g.audio?.play('water_hydrant', { pos: f.parts[0].s.pos, vol: f.what === 'tanker' ? 1 : 0.55, rate: f.what === 'tanker' ? 1.5 : 1.9 }); }
+      const k = clamp(f.t / f.len, 0, 1); if (!f.hissed && f.len - f.t < (f.what === 'tanker' ? 0.95 : COOK.hiss)) { f.hissed = true; g.audio?.play('fuse', { pos: f.parts[0].s.pos, vol: f.what === 'tanker' ? 1.2 : 1, rate: f.what === 'tanker' ? 0.95 : 1.45 }); }
       if ((f.puff -= dt) > 0) continue; f.puff = f.what === 'tanker' ? 0.05 : 0.1; const p = v ? at(v, 0, v.def.half.y * 1.5, f.what === 'car' ? -v.def.half.z * 0.6 : v.def.half.z * 0.35, Q) : ((Q.x = f.parts[0].s.pos.x), (Q.y = f.parts[0].s.pos.y + 0.5), (Q.z = f.parts[0].s.pos.z), Q), vel = v ? v.vel : f.r ? f.r.vel : W;
-      if (f.what === 'tanker') { const s = v!.right.y < -0.2 ? -1 : 1, d = { x: v!.right.x * s * 0.8 + v!.up.x * 0.6, y: v!.right.y * s * 0.8 + v!.up.y * 0.6, z: v!.right.z * s * 0.8 + v!.up.z * 0.6 }; g.fx?.burst('gasjet', at(v!, s * 1.1, 2.3, 1.6, Q), { dir: d, vel, power: 1 + k }); } // the valve: a jet of fire, to the side that is not on the road
+      if (f.what === 'tanker') { const s = v!.right.y < -0.2 ? -1 : 1, d = { x: v!.right.x * s * 0.8 + v!.up.x * 0.6, y: v!.right.y * s * 0.8 + v!.up.y * 0.6, z: v!.right.z * s * 0.8 + v!.up.z * 0.6 }; g.fx?.burst('gasjet', at(v!, s * 1.1, 2.3, 1.6, Q), { dir: d, vel, power: 1 + k }); g.audio?.play('gasjet', { pos: Q, vol: 0.7 + 0.5 * k }); } // the valve: a jet of fire, to the side that is not on the road
       g.fx?.burst('fire', p, { vel, power: 0.5 + 1.3 * k * k, count: 2 + Math.round(2 * k), size: 0.7 + 0.8 * k }); if (k > 0.6) g.fx?.burst('sparks', p, { vel, power: 0.5 * k, count: 5 });
     }
-    for (let i = this.alarms.length - 1; i >= 0; i--) { const a = this.alarms[i]; a.t -= dt; if (a.t <= 0 || !a.r.on || a.r.uid !== a.uid) { this.alarms.splice(i, 1); continue; } a.p.x = a.r.p.x; a.p.y = a.r.p.y; a.p.z = a.r.p.z; if ((a.next -= dt) <= 0) { a.next = 1.7; g.audio?.play('alarm', { pos: a.p, vol: 0.35, rate: 1.35 }); } }
+    for (let i = this.alarms.length - 1; i >= 0; i--) { const a = this.alarms[i]; a.t -= dt; if (a.t <= 0 || !a.r.on || a.r.uid !== a.uid) { this.alarms.splice(i, 1); continue; } a.p.x = a.r.p.x; a.p.y = a.r.p.y; a.p.z = a.r.p.z; if (a.voice && a.t > 0.9) g.audio?.play(a.voice, { pos: a.p }); /* a loop: it goes on for as long as it is asked for, and 0.9 s */ }
   }
   /** After the conductor: whoever has gone up hops, once and not to the moon. The blast has pushed the body already. */
   after(): void {

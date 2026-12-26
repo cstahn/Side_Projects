@@ -4,6 +4,7 @@
     python tools/audio/music.py [track]    render the music stems (about a minute per track)
     python tools/audio/build.py            render engines and effects, encode everything, write src/audio/manifest.ts
     python tools/audio/build.py --music    only re-encode the music
+    python tools/audio/build.py --new      only the sounds of v0.4 (boom.py: made from noise and sines alone, needs no recordings); the rest stays as it is
 
 Needs numpy, scipy, ffmpeg with libmp3lame; numba makes it many times faster.
 
@@ -31,6 +32,9 @@ GROUPS = dict(
     booms='explosion_1-2 explosion_big_1 collapse_1', boom2='explosion_3 explosion_big_2 collapse_2 crane_groan', thunder='thunder_near thunder_far',
     toys='powerup_get powerup_use powerdown magnet giant shockwave ball_hit parcel_tick parcel_boom', jobs='bowl alarm hook siren',
     loops='skid skid_low scrape boost turbo', air='wind road stillness city', rain='rain gale skid_wet')
+# v0.4, boom.py. What a drive cannot do without: blast (also the first rocket), far (what is low and long), pedal. Asked for when they come near: fall (houses), parked (alarms and gas flames)
+NEW = dict(blast='pop crack whoomp fuse arc firework whistle loaded', far='roll boom_far slump ball_roll', pedal='turbo_end turbo_dry crackle brake', fall='groan timber bricks sheet breach', parked='alarm_a alarm_b gasjet')
+NEW_RATE = dict(blast=(32, 24000), far=(16, 16000), pedal=(28, 24000), fall=(32, 24000), parked=(24, 24000))     # kbit/s and rate; a phone unpacks at 22050 anyway
 LOW = {'booms', 'boom2', 'thunder', 'loops', 'air', 'rain'}   # nothing above 12 kHz worth the bytes
 FAR = {'electric_on0', 'electric_on1', 'diesel_on1', 'diesel_on3'}  # the street: small cars hum, big ones are diesels (engine.ts). Always needed, one file
 
@@ -52,10 +56,10 @@ def sprite(items):
         y = np.concatenate([y, np.zeros(n(GAP))]); parts.append(y); pos += len(y)
     return np.concatenate(parts + [np.zeros(n(.06))]), {k: (round(a / SR - PULSE, 5), round(b / SR, 6)) for k, (a, b) in where.items()}
 
-def grouped(names):
-    """GROUPS with the real names. Everything must be in exactly one group"""
+def grouped(names, groups=GROUPS):
+    """the groups with the real names. Everything must be in exactly one group"""
     out = {}; left = list(names)
-    for g, l in GROUPS.items():
+    for g, l in groups.items():
         out[g] = []
         for w in l.split():
             m = re.fullmatch(r'(.+)_(\d)(?:-(\d))?', w); q = [f'{m[1]}_{i}' for i in range(int(m[2]), int(m[3] or m[2]) + 1)] if m and w not in names else [k for k in names if k == w or re.fullmatch(re.escape(w) + r'_\d', k)]
@@ -74,10 +78,22 @@ def build_sfx():
         a, w = sprite([(k, e[k][0] * .2, True) for k in l]); size[f] = encode(f, a, 28, sr=24000)
         for k in l: man['engines'][k] = [f, *w[k], e[k][1]]
     return {g: {k: man[g][k] for k in o} for g, o in (('clips', clips), ('loops', loops), ('engines', e))}, size
+def build_new():
+    import boom
+    clips, loops = boom.clips(); size = {}; man = dict(clips={}, loops={}); al = {**clips, **loops}
+    for g, l in grouped(al, NEW).items():
+        a, w = sprite([(k, al[k], k in loops) for k in l]); size[g] = encode(g, a, NEW_RATE[g][0], sr=NEW_RATE[g][1])
+        for k in l: man['loops' if k in loops else 'clips'][k] = [g, *w[k]]
+    return man, size
+def read():
+    """manifest.ts back as numbers, so that a part can be made anew without the rest"""
+    s = (ROOT / 'src/audio/manifest.ts').read_text(); man = {}
+    for g, n in (('clips', 'CLIPS'), ('loops', 'LOOPS'), ('engines', 'ENGINES'), ('music', 'MUSIC')): b = re.search(r'export const ' + n + r':.*?= (\{.*?\n\});', s, re.S)[1]; man[g] = json.loads(re.sub(r',(\s*[}\]])', r'\1', re.sub(r'(\w+):', r'"\1":', b).replace("'", '"')))
+    return man
 def build_music():
     from scipy.io import wavfile; man = {}; size = {}
-    spec = dict(drums=(52, 44100), bass=(32, 24000), chords=(32, 24000), lead=(28, 24000)); side = dict(chords=(16, 16000), lead=(8, 16000))      # the folder has to stay under 5 MB
-    def enc(f, x, rate, sr): y = np.concatenate([head(), lapped(x, .08), np.zeros(n(.06))]); size[f] = encode(f, y, rate, 1, sr); return [f, round(LEAD + .08 - PULSE, 5), round(len(x) / SR, 7)]
+    spec = dict(drums=(46, 32000), bass=(32, 24000), chords=(32, 24000), lead=(28, 24000)); side = dict(chords=(16, 16000), lead=(8, 16000))      # the folder has to stay under 5 MB: v0.4 took 66 KB from the drums (52 kbit/s at 44.1 kHz before): at 32 kHz they have no more noise in them, only the air above 12 kHz is gone
+    def enc(f, x, rate, sr): y = np.concatenate([head(), lapped(x, .08), np.zeros(n(.06))]); size[f] = encode(f, y, rate, 1, sr, cut=12500 if sr == 32000 else None); return [f, round(LEAD + .08 - PULSE, 5), round(len(x) / SR, 7)]
     def stem(f, wav, st, m):
         x = wavfile.read(WORK / f'music/{wav}.wav')[1].astype(float); m['stems'][st] = enc(f, x.mean(1), *spec[st])
         if st in side: S = (x[:, 0] - x[:, 1]) / 2; m['wide'][st] = enc(f + '_side', S, *side[st]); m['alone'][st] = round(float(np.sqrt(1 + (S ** 2).mean() / (x.mean(1) ** 2).mean())), 3)
@@ -118,7 +134,11 @@ export const MUSIC: Record<string, TrackInfo> = {{
 """ + ''.join(f"  {k}: {{ bpm: {m['bpm']}, bars: {m['bars']}, stems: {{ " + ', '.join(f'{a}: {row(b)}' for a, b in m['stems'].items()) + ' }, wide: { ' + ', '.join(f'{a}: {row(b)}' for a, b in m['wide'].items()) + ' }, alone: { ' + ', '.join(f'{a}: {b}' for a, b in m['alone'].items()) + ' } },\n' for k, m in man['music'].items()) + '};\n'
     (T / 'manifest.ts').write_text(s)
 if __name__ == '__main__':
-    J = WORK / 'manifest.json'; man = json.loads(J.read_text()) if J.exists() else {}; sizes = {}
-    if '--music' not in sys.argv: m, z = build_sfx(); man.update(m); sizes.update(z)
-    man['music'], z = build_music(); sizes.update(z); J.parent.mkdir(parents=True, exist_ok=True); J.write_text(json.dumps(man)); write(man)
+    J = WORK / 'manifest.json'; new = '--new' in sys.argv; man = read() if new else json.loads(J.read_text()) if J.exists() else {}; sizes = {}
+    if '--music' not in sys.argv and not new: m, z = build_sfx(); man.update(m); sizes.update(z)
+    if '--music' not in sys.argv:
+        m, z = build_new(); sizes.update(z)
+        for g in m: man[g] = {**{k: v for k, v in man[g].items() if v[0] not in NEW}, **m[g]}
+    if not new: man['music'], z = build_music(); sizes.update(z)
+    J.parent.mkdir(parents=True, exist_ok=True); J.write_text(json.dumps(man)); write(man)
     tot = sum(f.stat().st_size for f in OUT.glob('*.mp3')); print(json.dumps(sizes, indent=0)); print(f'total {tot / 1e6:.3f} MB in {len(list(OUT.glob("*.mp3")))} files')

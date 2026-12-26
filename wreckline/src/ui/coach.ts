@@ -1,5 +1,6 @@
 /** Learning by playing: one short line at the moment it is useful, once ever. What has been shown is kept in save.d.tutorial (one bit each). */
-import type { Game } from '../core/contracts';
+import { Layer, type Game } from '../core/contracts';
+import { isBottles, isTanker } from '../vehicle/cookoff';
 import type { Hud } from './hud/hud';
 import type { Touch } from './hud/touch';
 import { raceLook } from './look';
@@ -15,7 +16,8 @@ interface Lesson {
 }
 const race = (c: Coach) => c.g.modes.view.race ?? null, crash = (c: Coach) => c.g.modes.view.crash ?? null;
 const arena = (c: Coach) => c.g.modes.view.mode === 'arena';
-/** Lessons that found no bit. */ const WORD: Record<number, string> = { 32: 'gas', 33: 'turbo' };
+/** Lessons that found no bit. */ const WORD: Record<number, string> = { 32: 'gas', 33: 'turbo', 34: 'fire', 35: 'diamond', 36: 'band' };
+/** Things of the street that wear the orange diamond. */ const ORANGE = new Set(['transformer', 'gascage', 'gasmain', 'fireworks']);
 const same = (t: string) => ({ touch: t, key: t, pad: t });
 /** A bend that needs the brake is close: metres to it and its angle. Older races have no `corner`: then two checkpoints tell. */
 function sharp(c: Coach): boolean {
@@ -38,11 +40,15 @@ const LESSONS: Lesson[] = [
   { bit: 14, touch: 'PRESS IT. EVERYTHING FLIES AGAIN', key: 'DETONATE', pad: 'DETONATE', cap: ['X', 'RB'], max: 6, when: (c) => /now|free/.test(crash(c)?.boom ?? '') /* never while a step of the plan still wants it somewhere else */, gone: (c) => /keep|steer/.test(crash(c)?.boom ?? ''), done: (c) => !crash(c)?.detonator.ready },
   { bit: 7, ...same('HIT ANY CAR TO KEEP YOUR MULTIPLIER'), max: 5, when: (c) => c.g.vehicles.player.wrecked && !c.hud.pot.sunk && c.g.score.chain.atRisk && !arena(c) && !lean(c), done: (c) => !c.g.vehicles.player.wrecked },
   { bit: 5, touch: 'TAP THE PINK SIGN: IT ALL COMES DOWN. BIG POINTS', key: 'BRING IT DOWN. BIG POINTS', pad: 'BRING IT DOWN. BIG POINTS', cap: ['E', 'RB'], max: 7, when: (c) => c.hud.pink && (c.knows(3) || c.t > 45) && !crash(c), done: (c) => c.fired, gone: (c) => !c.hud.pink, at: (c) => c.hud.trig },
+  /* what the two signs of the street mean, when one stands in plain sight ahead and there is no corner to think of */
+  { bit: 35, ...same('ORANGE DIAMOND: IT BLOWS UP'), max: 5, min: 2.8, when: (c) => c.calm && c.sign === 'diamond', done: () => false },
+  { bit: 36, ...same('YELLOW BAND: THIS HOUSE CAN FALL'), max: 5, min: 2.8, when: (c) => c.calm && c.sign === 'band', done: () => false },
   { bit: 20, ...same('SMASH THINGS. EVERYTHING PAYS'), max: 5, min: 2.5, when: (c) => c.t > 3 && !arena(c) && !crash(c) && !race(c), done: (c) => c.smashed },
   { bit: 17, ...same('LIGHTS: CARS MAKE WAY'), cap: ['H', 'L3'], max: 5.5, min: 2.2, when: (c) => c.g.modes.view.timeUsed > 2.5 && !c.hud.novice && !crash(c) && !arena(c) && !lean(c) && !c.g.tasks.current /* no LIGHTS button during a job */ && c.blocked >= 2, done: (c) => c.flashed, at: (c) => c.hud.flashBtn },
   { bit: 22, touch: 'WRECK MORE CARS TO FILL THE BOOM BUTTON', key: 'WRECK MORE CARS TO CHARGE THE DETONATOR', pad: 'WRECK MORE CARS TO CHARGE THE DETONATOR', max: 5, min: 0 /* gone the moment BOOM is ready: a hint never contradicts the button */, when: (c) => { const k = crash(c); return k?.phase === 'crash' && !k.detonator.ready && k.detonator.need > k.detonator.have && c.knows(13); }, done: (c) => !!crash(c)?.detonator.ready, at: (c) => c.touch.root.querySelector('.p-gas') },
   { bit: 23, touch: 'HOLD SLOW TO AIM THE WRECK', key: 'HOLD TO SLOW TIME AND AIM', pad: 'HOLD TO SLOW TIME AND AIM', cap: ['SPACE', 'A'], max: 4.5, min: 1.5, when: (c) => { const k = crash(c); return k?.phase === 'crash' && !k.over && !k.detonator.ready && c.knows(13) && c.knows(22); }, done: (c) => c.slowed > 0.4, at: (c) => c.touch.root.querySelector('.p-drift') },
   { bit: 21, ...same('NEW MEANS A NEW TRICK. MULTIPLIER UP'), max: 4.5, min: 2.5, when: (c) => c.hud.marks.fresh_ && !crash(c) && !race(c) && c.knows(3), done: () => false },
+  { bit: 34, touch: 'A CAR IS MARKED: TAP FIRE', key: 'A CAR IS MARKED: FIRE', pad: 'A CAR IS MARKED: FIRE', over: 'fire', cap: ['F', 'LB'], max: 6, min: 1.1, when: (c) => c.t > 3 && !!c.g.weapons?.target?.v && !c.g.powerups.held(c.g.vehicles.player) && (c.g.weapons.look()?.shots ?? 0) > 0, done: (c) => c.shot, gone: (c) => c.unmarked > 0.8, at: (c) => (c.g.input.device === 'touch' ? c.touch.root.querySelector('.p-fire') : c.hud.power) },
   { bit: 11, ...same('THE SIGN AT THE TOP TELLS YOU EVERY TURN'), max: 5, min: 3, when: (c) => !!race(c) && c.t > 1.5, done: () => false },
   { bit: 10, touch: (c) => 'FREE BURST READY. ' + turboHow(c.g), key: 'FREE BURST READY', pad: 'FREE BURST READY', cap: ['SHIFT', 'X'], max: 4, when: (c) => (race(c)?.slipReady ?? 0) > 0.8, done: (c) => (race(c)?.slipReady ?? 0) <= 0, at: (c) => c.touch.root.querySelector('.p-gas') },
   { bit: 9, touch: 'HOLD TURBO. LET GO TO SAVE THE REST', key: 'HOLD FOR TURBO, LET GO TO SAVE', pad: 'HOLD FOR TURBO, LET GO TO SAVE', cap: ['SHIFT', 'X'], max: 7, min: 0.6, when: (c) => !byHand(c) && (race(c)?.shots ?? 0) > 0 && c.later(16), done: (c) => c.boosted > 0.2, at: (c) => c.touch.root.querySelector('.p-gas') },
@@ -67,7 +73,7 @@ const ALL = LESSONS.reduce((m, l) => (l.bit < 32 ? m | (1 << l.bit) : m), 0);
 
 /** Lessons that are about being wrecked. */ const WRECK = new Set([7, 13, 14, 22, 23, 28]); /** What comes before all others. */ const FIRST = new Set([0, 25, 7]);
 export class Coach {
-  t = 0; steered = 0; boosted = 0; drifted = 0; braked = 0; smashed = false; slowed = 0; banked = false; fired = false; used = false; flashed = false; mapped = false;
+  t = 0; steered = 0; boosted = 0; drifted = 0; braked = 0; smashed = false; slowed = 0; banked = false; fired = false; used = false; flashed = false; mapped = false; shot = false; /** Seconds without a mark. */ unmarked = 0;
   /** Somebody else is using the hint line. */ held = false; /** Seconds since a wreck took a multiplier, 0 = not in this run. */ lost = 0;
   private cur: Lesson | null = null; private shown = 0; private rest = 0; private lit: HTMLElement | null = null;
   constructor(readonly g: Game, readonly hud: Hud, readonly touch: Touch) {
@@ -75,7 +81,7 @@ export class Coach {
     // whoever does a thing without being told never hears about it
     g.events.on('chainLost', (e) => { if (e.mult > 1.5) this.lost = 0.01; });
     g.events.on('chainBank', (e) => { if (!e.auto && g.playing) { this.banked = true; this.learn(3); } }); g.events.on('setPieceFired', (e) => { if (e.by === 1) { this.fired = true; this.learn(5); if (++this.drops >= 2) this.learn(15); } }); g.events.on('powerupUse', (e) => { if (e.v === g.vehicles.player) { this.used = true; this.learn(6); } });
-    g.events.on('smash', (e) => { if (e.instigator === 1) this.smashed = true; });
+    g.events.on('smash', (e) => { if (e.instigator === 1) this.smashed = true; }); g.events.on('shot', (e) => { if (e.v === g.vehicles.player) { this.shot = true; this.learn(34); } }); g.events.on('houseDown', (e) => { if (e.by === 1) this.learn(36); });
     hud.flashBtn.addEventListener('pointerdown', () => { this.flashed = true; this.learn(12); }); hud.mapBtn.addEventListener('pointerdown', () => { this.mapped = true; if (race(this)) this.learn(8); });
   }
   /** Learned for good: kept in the save, never shown again. */
@@ -87,6 +93,15 @@ export class Coach {
     if (this.knows(17)) return; if ((this.lookT += dt) < 0.25) return; const P = this.g.vehicles.player; let on = false;
     if (P.speed > 8) for (const v of this.g.vehicles.list) { if (v.kind !== 'traffic' || v.wrecked) continue; const dx = v.pos.x - P.pos.x, dz = v.pos.z - P.pos.z, a = dx * P.fwd.x + dz * P.fwd.z; if (a > 5 && a < 38 && Math.abs(dx * P.fwd.z - dz * P.fwd.x) < 2.6 && v.fwd.x * P.fwd.x + v.fwd.z * P.fwd.z > 0.7) { on = true; break; } }
     this.blocked = on ? this.blocked + this.lookT : 0; this.lookT = 0;
+  }
+  /** No corner close by, and on the way for a moment: there is time to read about something else. */ get calm(): boolean { return this.t > 6 && !crash(this) && this.g.vehicles.player.speed > 6 && !((this.g.modes.view.turn?.dist ?? 999) < 110); }
+  /** The sign that can be seen ahead right now, of those that nobody has explained yet: the orange diamond (tankers, lorries with bottles, the things of propdefs-boom.ts) or the yellow band of a house that can fall. */ sign: '' | 'diamond' | 'band' = '';
+  private signT = 0;
+  private signs(dt: number): void {
+    if ((this.signT -= dt) > 0) return; this.signT = 0.25; this.sign = ''; const g = this.g, P = g.vehicles.player, d = !this.knows(35), b = !this.knows(36); if ((!d && !b) || arena(this) || crash(this)) return;
+    const sees = (x: number, y: number, z: number, half: number): boolean => { const dx = x - P.pos.x, dz = z - P.pos.z, l = Math.hypot(dx, dz), on = dx * P.fwd.x + dz * P.fwd.z; if (l > 75 || on < 16 || on < l * 0.9 || Math.abs(y - P.pos.y) > 7) return false; const o = { x: P.pos.x, y: P.pos.y + 2, z: P.pos.z }, k = Math.hypot(dx, y + 2 - o.y, dz), r = g.physics?.ray?.(o, { x: dx / k, y: (y + 2 - o.y) / k, z: dz / k }, k, Layer.WORLD | Layer.SETPIECE | Layer.PROP); return !r || r.dist > k - half - 1.5; };
+    if (d) { for (const v of g.vehicles.list) if (!v.wrecked && (isTanker(v) || isBottles(v)) && sees(v.pos.x, v.pos.y, v.pos.z, v.def.half.z)) { this.sign = 'diamond'; return; } const T = (g.harm as { things?: { list(): { i: number; id: string; x: number; y: number; z: number }[] } } | undefined)?.things?.list(), S = g.props as unknown as { isStanding?(i: number): boolean }; for (const s of T ?? []) if (ORANGE.has(s.id) && Math.abs(s.x - P.pos.x) < 75 && Math.abs(s.z - P.pos.z) < 75 && S.isStanding?.(s.i) && sees(s.x, s.y, s.z, 1.5)) { this.sign = 'diamond'; return; } }
+    if (b) for (const h of g.houses?.list ?? []) if (h.stage === 0 && Math.abs(h.pos.x - P.pos.x) < 75 && Math.abs(h.pos.z - P.pos.z) < 75 && sees(h.pos.x, h.pos.y, h.pos.z, Math.hypot(h.hx, h.hz))) { this.sign = 'band'; return; }
   }
   private lookT = 0; /** Things dropped. After two nobody needs to hear how it works. */ drops = 0;
   /** Smash first, then BANK, then the rest: other lessons wait for those two, but not for ever. */ later(s: number): boolean { return this.t > s || (this.knows(20) && this.knows(3)); }
@@ -116,9 +131,9 @@ export class Coach {
   update(dt: number): void {
     const g = this.g, d = g.save.d; if (this.teach.update(dt)) { this.hush(); if (this.cur) { this.read(); this.drop(); } this.rest = 1.2; if (Math.abs(g.input.drive.steer) > 0.15) this.learn(0); return; } // a corner is being taught: everything else waits
     if (this.nudge(dt)) { if (Math.abs(g.input.drive.steer) > 0.15) this.steered += dt; this.t += dt; return; }
-    if ((d.tutorial & ALL) === ALL && (!byHand(this) || told(g, 'turbo') || told(g, 'turbo1'))) { if (this.cur) this.clear(); return; }
+    if ((d.tutorial & ALL) === ALL && (!byHand(this) || told(g, 'turbo') || told(g, 'turbo1')) && (told(g, 'fire') || !g.weapons?.look()) && this.knows(35) && this.knows(36)) { if (this.cur) this.clear(); return; }
     if (g.modes.view.crash?.last) { this.quiet(); return; } // the last look at a crash: stick and buttons have left the screen
-    const P = g.vehicles.player; this.t += dt; if (this.lost) this.lost += dt; this.still = P.speed < 2 && !P.wrecked && g.modes.view.phase === 'play' && (!byHand(this) || g.input.drive.throttle > 0.3) /* who gives no gas is not stuck */ ? this.still + dt : 0; this.inFront(dt); if (Math.max(Math.abs(g.input.drive.steer), Math.abs(P.input.steer)) > 0.15) this.steered += dt; if (P.boosting || (g.modes.view.race?.burning ?? 0) > 0) this.boosted += dt; if (g.input.pressed('flash')) { this.flashed = true; this.learn(12); } if (P.drifting) this.drifted += dt; if (P.input.brake > 0.2) this.braked += dt; if (g.input.drive.drift && g.modes.view.crash?.phase === 'crash') this.slowed += dt;
+    const P = g.vehicles.player; this.t += dt; this.unmarked = g.weapons?.target?.v ? 0 : this.unmarked + dt; if (this.lost) this.lost += dt; this.still = P.speed < 2 && !P.wrecked && g.modes.view.phase === 'play' && (!byHand(this) || g.input.drive.throttle > 0.3) /* who gives no gas is not stuck */ ? this.still + dt : 0; this.inFront(dt); this.signs(dt); if (Math.max(Math.abs(g.input.drive.steer), Math.abs(P.input.steer)) > 0.15) this.steered += dt; if (P.boosting || (g.modes.view.race?.burning ?? 0) > 0) this.boosted += dt; if (g.input.pressed('flash')) { this.flashed = true; this.learn(12); } if (P.drifting) this.drifted += dt; if (P.input.brake > 0.2) this.braked += dt; if (g.input.drive.drift && g.modes.view.crash?.phase === 'crash') this.slowed += dt;
     const U = LESSONS[0]; if (this.cur !== U && this.ready && !(d.tutorial & (1 << U.bit)) && !this.held && !P.wrecked && g.modes.view.phase === 'play' && U.when(this)) { this.clear(); this.show(U); return; }   // a corner does not wait
     if (this.cur) {
       this.shown += dt; const L = this.cur;
@@ -137,7 +152,7 @@ export class Coach {
   /** The hands know enough for the next thing. */ private get ready(): boolean { return this.knows(0) && (this.knows(25) || autogas(this) || byHand(this)); }
   private show(L: Lesson): void {
     const g = this.g;
-    if (L.bit === 18 || L.bit === 25) this.braked = this.drifted = 0; if (L.bit === 17) this.flashed = false; if (L.bit === 19) this.mapped = false; if (L.bit === 20) this.smashed = false; if (L.bit === 23) this.slowed = 0; if (L.bit === 3 || L.bit === 24) this.banked = false; if (L.bit === 5) this.fired = false; if (L.bit === 6) this.used = false; if (L.bit === 9 || L.bit === 2 || L.bit === 33) this.boosted = 0; if (L.bit === 13) this.steered = 0; if (L.bit === 12) this.flashed = false; if (L.bit === 8) this.mapped = false;
+    if (L.bit === 18 || L.bit === 25) this.braked = this.drifted = 0; if (L.bit === 17) this.flashed = false; if (L.bit === 19) this.mapped = false; if (L.bit === 20) this.smashed = false; if (L.bit === 23) this.slowed = 0; if (L.bit === 3 || L.bit === 24) this.banked = false; if (L.bit === 5) this.fired = false; if (L.bit === 6) this.used = false; if (L.bit === 34) this.shot = false; if (L.bit === 9 || L.bit === 2 || L.bit === 33) this.boosted = 0; if (L.bit === 13) this.steered = 0; if (L.bit === 12) this.flashed = false; if (L.bit === 8) this.mapped = false;
     const dev = g.input.device; this.cur = L; this.shown = 0; const say = typeof L.touch === 'function' ? L.touch(this) : L.touch;
     const back = L.bit === 25 && byHand(this), text = dev !== 'touch' ? (back ? 'STUCK? HOLD TO BACK UP' : dev === 'gamepad' ? L.pad : L.key) : L.bit === 0 && g.settings.v.steering !== 'thumb' ? (g.settings.v.steering === 'tilt' ? 'TILT THE PHONE TO STEER' : 'HOLD THE ARROWS TO STEER') : say;
     if (dev === 'touch' && L.over && byHand(this)) this.teach.point(text, L.over); else this.hud.hint(text, dev === 'touch' ? undefined : back ? (dev === 'gamepad' ? 'LT' : 'S') : L.cap?.[dev === 'gamepad' ? 1 : 0]);

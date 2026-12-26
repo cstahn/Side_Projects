@@ -31,12 +31,17 @@ export const CLIPS: Record<string, Slice> = {
   finish_lose: ['prize', 4.65, 2.4], powerup_get: ['toys', 0.11, 0.85], powerup_use: ['toys', 1.0, 0.85], magnet: ['toys', 3.33, 1.35], giant: ['toys', 4.72, 1.6],
   parcel_tick: ['toys', 10.78, 0.1], parcel_boom: ['toys', 10.92, 2.0], ui_move: ['ui', 1.19, 0.06], ui_buy: ['ui', 1.29, 0.85], ui_star: ['ui', 2.18, 0.7],
   task_start: ['prize', 7.09, 0.62], task_win: ['prize', 7.75, 1.1], task_fail: ['prize', 8.89, 0.85], applause: ['prize', 9.78, 2.0], zap: ['street2', 9.03, 0.5], hook: ['jobs', 3.14, 0.8],
-  powerdown: ['toys', 1.89, 1.4], bowl: ['jobs', 0.11, 1.0], alarm: ['jobs', 1.15, 1.95], musicbox: ['street2', 8.09, 0.9],
+  powerdown: ['toys', 1.89, 1.4], bowl: ['jobs', 0.11, 1.0], alarm: ['jobs', 1.15, 1.95], musicbox: ['street2', 8.09, 0.9], pop_1: ['blast', 0.11, 0.52], pop_2: ['blast', 0.67, 0.52],
+  crack_1: ['blast', 1.23, 0.4], crack_2: ['blast', 1.67, 0.4], whoomp: ['blast', 2.11, 0.78], fuse: ['blast', 2.93, 0.92], arc_1: ['blast', 3.89, 0.44], arc_2: ['blast', 4.37, 0.44],
+  firework_1: ['blast', 4.85, 1.2], firework_2: ['blast', 6.09, 1.2], whistle: ['blast', 7.33, 0.95], loaded: ['blast', 8.32, 0.14], roll: ['far', 0.11, 3.5], boom_far: ['far', 3.65, 1.8],
+  slump: ['far', 5.49, 1.25], turbo_end: ['pedal', 0.11, 0.6], turbo_dry: ['pedal', 0.75, 0.5], crackle_1: ['pedal', 1.29, 0.72], crackle_2: ['pedal', 2.05, 0.72],
+  groan: ['fall', 0.11, 1.45], timber: ['fall', 1.6, 1.35], bricks_1: ['fall', 2.99, 1.25], bricks_2: ['fall', 4.28, 1.25], sheet: ['fall', 5.57, 1.3], breach: ['fall', 6.91, 0.8],
 };
 export const LOOPS: Record<string, Slice> = {
   skid: ['loops', 0.14501, 2.3], skid_low: ['loops', 2.55503, 2.1], skid_wet: ['rain', 10.96506, 2.2], scrape: ['loops', 4.76506, 2.9], boost: ['loops', 7.77508, 2.5],
   turbo: ['loops', 10.3851, 1.6], wind: ['air', 0.14501, 3.4], gale: ['rain', 5.65503, 5.2], road: ['air', 3.65503, 2.4], stillness: ['air', 6.16506, 3.2], rain: ['rain', 0.14501, 5.4],
-  city: ['air', 9.47508, 6.0], siren: ['jobs', 4.01501, 2.4],
+  city: ['air', 9.47508, 6.0], siren: ['jobs', 4.01501, 2.4], ball_roll: ['far', 6.81501, 1.2], brake: ['pedal', 2.84501, 1.25], alarm_a: ['parked', 0.14501, 1.0],
+  alarm_b: ['parked', 1.25503, 1.2], gasjet: ['parked', 2.56506, 1.25],
 };
 /** Fourth number: the engine speed the loop was rendered at. */
 export const ENGINES: Record<string, Slice> = {

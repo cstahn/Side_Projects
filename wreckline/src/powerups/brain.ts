@@ -52,6 +52,7 @@ export function goodMoment(g: Game, v: Vehicle, id: PowerId, held = 0, hunted = 
     case 'moonboots': { const k = look(g, v, 24); return k.podsAhead >= (bored ? 1 : 2) || (k.heroes > 0 && v.speed < 40) || desperate; }
     case 'pinball': { const k = look(g, v, 16); return fast && (k.heroes > 0 || k.pods >= (bored ? 1 : 2) || desperate); }
     case 'spincycle': { const t = leaderBut(g, v); return !!t && isHero(t) ? Math.hypot(t.pos.x - v.pos.x, t.pos.z - v.pos.z) > 14 : bored; }
+    case 'finale': { const k = look(g, v, 40); return (k.heroAhead > 25 && k.heroAhead < 80) || (bored && k.podsAhead > 0) || desperate; }
     case 'rushhour': { const t = rivalOf(g, v, 135, bored); if (!t) return false; let n = 0; for (const o of g.vehicles.list) if (o.kind === 'traffic' && !o.loose && !o.wrecked && Math.hypot(o.pos.x - t.pos.x, o.pos.z - t.pos.z) < 110) n++; return n >= (bored ? 1 : 4); }
   }
 }

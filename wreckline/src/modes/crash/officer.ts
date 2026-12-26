@@ -20,6 +20,7 @@ const L = {
   heavyHit: ['That was a heavy one. The bill just went up.', 'Oh, that was somebody\'s favourite.', 'I felt that in my clipboard.'],
   tanker: ['Tanker! Lovely colours. Stand well back.', 'And there goes the tanker. And the street.', 'Fuel surcharge applies.'],
   piece: ['Timber! Well. Steel. Expensive steel.', 'That will need more than tape.', 'I did say one good knock.'],
+  house: ['They were closing anyway.', 'That one had a permit. I signed it.', 'Open plan. Very open.'],
   crane: ['Doughnut on the loose. I repeat: doughnut.', 'Somebody call a baker. And a crane.'],
   ready: ['Detonator is warm. Press the big one.', 'You may press it now. I am not looking.', 'The red button is lonely.'],
   blast: ['Was that necessary? Lovely, though.', 'There goes my eyebrows. Well done.', 'I will put "gust of wind".', 'That was on the good insurance.'],

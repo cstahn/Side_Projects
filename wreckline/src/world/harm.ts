@@ -16,6 +16,7 @@ import type { Physics } from '../physics/physics';
 import { Cookoff, isBottles, isTanker } from '../vehicle/cookoff';
 import { CHAIN, Conductor, sizeOf, type Host, type Slot } from './chain';
 import { PropBoom } from './propboom';
+import type { ShopGlass } from './shopglass';
 
 /** Metres before the finish of a race within which a fuse only makes a picture. */ const CALM_END = 150;
 const O: V3 = { x: 0, y: 0, z: 0 }, D: V3 = { x: 0, y: 0, z: 0 }, NONE: V3 = { x: 0, y: 0, z: 0 };
@@ -31,6 +32,7 @@ export class Harm implements IHarm, Host {
     });
   }
   get waiting(): number { return this.chain.waiting; }
+  /** What does harm in this very moment (HarmKind, '' = nothing of ours): a wreck, a broken wall or a fallen house hears it while its event runs. The score pays weapons less than bumpers. */ tool = '';
   private get crash(): boolean { return this.g.modes?.view?.mode === 'pileup'; }
 
   // ---------------------------------------------------------------- the host of the conductor
@@ -50,16 +52,17 @@ export class Harm implements IHarm, Host {
   // ---------------------------------------------------------------- the door
   blast(pos: V3, radius: number, power: number, by: ActorId, more?: BlastMore): { cars: number; props: number; houses: number } {
     const g = this.g, P = g.props as unknown as { smashed?: number; boom?: unknown }, was = P?.smashed ?? 0, lit = this.things.burning.size, h = this.houses, n = this.chain.heard(pos); let cars = 0; for (const v of g.vehicles?.list ?? []) if (v !== more?.spare && Math.hypot(v.pos.x - pos.x, v.pos.y - pos.y, v.pos.z - pos.z) < radius) cars++;
-    this.own = this.things.inBlast = true; g.physics.explode(pos, radius, power, by, { ...more, size: more?.size ?? sizeOf(radius), chain: more?.chain ?? (n || undefined) }); this.own = this.things.inBlast = false;
+    const tool = this.tool; this.tool = more?.kind ?? ''; this.own = this.things.inBlast = true; g.physics.explode(pos, radius, power, by, { ...more, size: more?.size ?? sizeOf(radius), chain: more?.chain ?? (n || undefined) }); this.own = this.things.inBlast = false; this.tool = tool;
     if (n >= CHAIN.say && !this.crash && g.playing) g.events.emit('chainBang', { n, pos: { x: pos.x, y: pos.y, z: pos.z }, by }); return { cars, props: (P?.smashed ?? 0) - was + Math.max(0, this.things.burning.size - lit), houses: this.houses - h };
   }
-  hit(pos: V3, dir: V3, power: number, by: ActorId, more?: BlastMore): 'car' | 'prop' | 'house' | 'wall' | 'none' {
+  hit(pos: V3, dir: V3, power: number, by: ActorId, more?: BlastMore): 'car' | 'prop' | 'house' | 'wall' | 'none' { const was = this.tool; this.tool = more?.kind ?? ''; const what = this.meet(pos, dir, power, by, more); this.tool = was; return what; }
+  private meet(pos: V3, dir: V3, power: number, by: ActorId, more?: BlastMore): 'car' | 'prop' | 'house' | 'wall' | 'none' {
     const g = this.g, l = Math.hypot(dir.x, dir.y, dir.z) || 1; D.x = dir.x / l; D.y = dir.y / l; D.z = dir.z / l; O.x = pos.x - D.x * 1.2; O.y = pos.y - D.y * 1.2; O.z = pos.z - D.z * 1.2; const r = g.physics.ray(O, D, 2.8, Layer.WORLD | Layer.VEHICLE | Layer.PROP | Layer.SETPIECE, more?.spare?.body), k = r?.ref;
     if (k?.kind === 'vehicle') { this.car(k.vehicle, r!.point, D, power, by, more); return 'car'; }
     if (g.houses?.strike?.(pos, D, 1.2, power, by, 'shot')) return 'house';
     if (k?.kind === 'prop') { const s = clamp(power, 4, 24); g.props.smash(k.index, { x: D.x * s, y: 2, z: D.z * s }, power / 16, by); return 'prop'; }
     if (!r) for (const v of g.vehicles?.list ?? []) if (v !== more?.spare && Math.hypot(v.pos.x - pos.x, v.pos.y + 0.6 - pos.y, v.pos.z - pos.z) < v.def.half.z + 0.6) { this.car(v, pos, D, power, by, more); return 'car'; } // it went through between two steps
-    const some = g.props?.smashInRadius?.(pos, 1.6, power, by) ?? 0; return k ? 'wall' : some ? 'prop' : 'none'; // a shop window breaks and the wall behind it stands
+    const wall = k?.kind === 'world' && power >= 5 ? { x: r!.point.x, y: r!.point.y, z: r!.point.z } : null, some = g.props?.smashInRadius?.(pos, 1.6, power, by) ?? 0; if (wall) (g.world as unknown as { glass?: ShopGlass } | undefined)?.glass?.hole(wall, D, power >= 12 ? 1 : 0, power, { x: D.x * power, y: 2, z: D.z * power }, by); return k ? 'wall' : some ? 'prop' : 'none'; // a shop window breaks and the wall behind it stands; the wall of a house gets a hole (shopglass.ts)
   }
   /** One car takes a blow at one point. Traffic is written off from its usual limit on and leaves the lane; who drives is singed and shoved, no more than by a blast. */
   private car(v: Vehicle, at: V3, d: V3, power: number, by: ActorId, more?: BlastMore): void {
@@ -90,6 +93,6 @@ export class Harm implements IHarm, Host {
   private boards(alpha: number): void {
     const g = this.g, e = this.eye(), view = (g as unknown as { view?: { pose(v: Vehicle, a: number, p: THREE.Vector3, q: THREE.Quaternion): void } }).view; for (const p of this.plates) { let best: Vehicle | null = null, bd = 130; for (const v of g.vehicles.list) if (p.is(v) && !this.cook.spent(v)) { const d = Math.hypot(v.pos.x - e.x, v.pos.z - e.z); if (d < bd) { bd = d; best = v; } } p.mesh.visible = !!best && !!view; if (best && view) { view.pose(best, alpha, p.mesh.position, p.mesh.quaternion); p.mesh.scale.setScalar(best.mods.scale); p.mesh.updateMatrix(); } }
   }
-  reset(): void { this.chain.reset(); this.cook.reset(); this.things.reset(); this.near.length = 0; this.own = false; }
+  reset(): void { this.chain.reset(); this.cook.reset(); this.things.reset(); this.near.length = 0; this.own = false; this.tool = ''; }
 }
 export const createHarm = (g: Game): Harm => new Harm(g);

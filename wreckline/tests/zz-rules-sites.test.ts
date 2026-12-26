@@ -1,0 +1,3 @@
+/** A tool, skipped unless SITES is set: which houses stand near the crash sites. */
+import { test } from 'vitest'; import { HOUSES } from '../src/world/houses-list'; import { allSites } from '../src/modes/crash/list'; import '../src/world/world';
+test.skipIf(!process.env.SITES)('near', () => { for (const s of allSites()) { const L = HOUSES.map((h) => [h.kind, h.name, Math.round(Math.hypot(h.x - s.focus.x, h.z - s.focus.z)), 'outside by', Math.round(Math.hypot(h.x - s.focus.x, h.z - s.focus.z) - s.radius)] as const).filter((q) => q[2] < s.radius + 48).sort((a, b) => a[2] - b[2]); console.log(s.id, s.radius, JSON.stringify(L)); } });

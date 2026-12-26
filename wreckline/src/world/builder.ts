@@ -80,9 +80,11 @@ class Sink {
 }
 
 // ------------------------------------------------------------------ colliders, ground, placements
+/** What a house wall is made of, for the holes in it (shopglass.ts): 0 brick, 1 plaster, 2 stone or concrete, 3 metal and glass, and its two colours. */
+export interface WallLook { k: 0 | 1 | 2 | 3; col: number; col2: number }
 export type ColliderDef =
-  | { t: 'box'; x: number; y: number; z: number; hx: number; hy: number; hz: number; q: [number, number, number, number]; surface: SurfaceKind }
-  | { t: 'hull'; pts: Float32Array; surface: SurfaceKind }
+  | { t: 'box'; x: number; y: number; z: number; hx: number; hy: number; hz: number; q: [number, number, number, number]; surface: SurfaceKind; /** A house: 1 + number in WorldBuilder.looks. */ look?: number }
+  | { t: 'hull'; pts: Float32Array; surface: SurfaceKind; look?: number }
   | { t: 'mesh'; pts: Float32Array; idx: Uint32Array; surface: SurfaceKind };
 export interface PropPlacement { type: string; x: number; y: number; z: number; heading: number; scale?: number; tint?: number; /** Lamps that die with this prop. */ lights?: LampDef[] }
 /** One pack mesh standing in the static world, see WorldBuilder.model(). */
@@ -249,7 +251,7 @@ export class WorldBuilder {
   }
   /** Vertical wall from a (viewer's left) to b (viewer's right). UV in metres, starting at uOff. */
   wall(ax: number, az: number, bx: number, bz: number, y0: number, y1: number, m: Mat, uOff = 0, aoLow = 1, aoHigh = 1, vZero = y0): void {
-    const w = Math.hypot(bx - ax, bz - az);
+    const w = Math.hypot(bx - ax, bz - az); if (w > 0.8 && y1 - y0 > 0.6 && y0 < 3 && !this.detail) this.facing((ax + bx) / 2, y0, (az + bz) / 2, w * (y1 - y0), m);
     this.quad({ x: ax, y: y0, z: az }, { x: bx, y: y0, z: bz }, { x: bx, y: y1, z: bz }, { x: ax, y: y1, z: az }, m, uOff / m.us, (y0 - vZero) / m.vs, (uOff + w) / m.us, (y1 - vZero) / m.vs, aoLow, aoHigh);
   }
   /** Picture on a wall: whole atlas rect, seen upright from outside. rect = [u0, v0, u1, v1] with v up. */
@@ -305,7 +307,7 @@ export class WorldBuilder {
     let u = o.uOff ?? 0; const vz = o.vZero ?? y0, rise = o.aoRise ?? 0;
     for (let i = 0; i < n; i++) {
       const a = p[i], b = p[(i + 1) % n], nn = N[i], prev = N[(i + n - 1) % n], next = N[(i + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      if (o.skip?.(i)) { u += l; continue; }
+      if (o.skip?.(i)) { u += l; continue; } if (l > 0.8 && y1 - y0 > 0.6 && y0 < 3 && !this.detail) this.facing((a[0] + b[0]) / 2, y0, (a[1] + b[1]) / 2, l * (y1 - y0), m);
       let ul = l; if (o.bay && l > o.bay * 0.8) { ul = Math.max(1, Math.round(l / o.bay)) * o.bay; u = Math.round(u / o.bay) * o.bay; }
       const na = nn[0] * prev[0] + nn[1] * prev[1] > cosS ? norm2(nn[0] + prev[0], nn[1] + prev[1]) : nn, nb = nn[0] * next[0] + nn[1] * next[1] > cosS ? norm2(nn[0] + next[0], nn[1] + next[1]) : nn;
       const row = (y: number, ao: number) => { const j = this.vert(s, a[0], y, a[1], na[0], 0, na[1], u / m.us, (y - vz) / m.vs, m, ao); this.vert(s, b[0], y, b[1], nb[0], 0, nb[1], (u + ul) / m.us, (y - vz) / m.vs, m, ao); return j; };
@@ -359,6 +361,25 @@ export class WorldBuilder {
 
   /** The same line as a flat band that only shows outward: a quarter of the triangles, for bands high up and far away. */
   neonBand(p: readonly P2[], y: number, m: Mat, h = 0.16, out = 0.08): void { this.extrude(inset(p, -out), y - h / 2, y + h / 2, m, { top: null }); }
+
+  // ---------------------------------------------------------------- what walls are made of
+  readonly looks: WallLook[] = []; private faces: { x: number; y: number; z: number; w: number; m: Mat }[] = [];
+  /** A piece of wall that reaches down to the street: remembered until the end of the build. w = how much of it, m2. Who draws walls in another way than extrude() and wall() calls it. */
+  facing(x: number, y: number, z: number, w: number, m: Mat): void { if (this.locked || m.variant !== 'world' || m.kind === Kind.GLOW || m.kind === Kind.SCREEN || m.kind === Kind.CUTOUT) return; const p = this.world(x, y, z); this.faces.push({ x: p.x, y: p.y, z: p.z, w, m }); }
+  /** Tells every tall wall one can run into what was drawn on it: the holes torn in it (shopglass.ts) show brick in brick and plaster in plaster. A wall on which nothing was drawn (cliffs, rails, tunnels) gets no look, and never a hole. */
+  private dress(): void {
+    const C = 12, grid = new Map<number, typeof this.faces>(), key = (i: number, j: number): number => (i + 4096) * 8192 + j + 4096, ids = new Map<string, number>(); for (const f of this.faces) { const k = key(Math.floor(f.x / C), Math.floor(f.z / C)), l = grid.get(k); if (l) l.push(f); else grid.set(k, [f]); } this.faces = [];
+    for (const c of this.colliderDefs) {
+      if (c.surface !== 'wall' || c.t === 'mesh') continue; let x = 0, z = 0, a = 1, b = 0, hx = 0, hz = 0, lo = 1e9, hi = -1e9;
+      if (c.t === 'box') { if (Math.abs(c.q[0]) + Math.abs(c.q[2]) > 0.02) continue; const h = 2 * Math.atan2(c.q[1], c.q[3]); x = c.x; z = c.z; a = Math.cos(h); b = Math.sin(h); hx = c.hx; hz = c.hz; lo = c.y - c.hy; hi = c.y + c.hy; }
+      else { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < c.pts.length; i += 3) { x0 = Math.min(x0, c.pts[i]); x1 = Math.max(x1, c.pts[i]); lo = Math.min(lo, c.pts[i + 1]); hi = Math.max(hi, c.pts[i + 1]); z0 = Math.min(z0, c.pts[i + 2]); z1 = Math.max(z1, c.pts[i + 2]); } x = (x0 + x1) / 2; z = (z0 + z1) / 2; hx = (x1 - x0) / 2; hz = (z1 - z0) / 2; }
+      if (hi - lo < 3.2 || Math.min(hx, hz) < 1.2) continue; const votes = new Map<Mat, number>(), R = Math.hypot(hx, hz) + 0.6; let best: Mat | null = null, most = 0;
+      for (let i = Math.floor((x - R) / C); i <= Math.floor((x + R) / C); i++) for (let j = Math.floor((z - R) / C); j <= Math.floor((z + R) / C); j++) for (const f of grid.get(key(i, j)) ?? []) {
+        const dx = f.x - x, dz = f.z - z, u = Math.abs(a * dx - b * dz) - hx, v = Math.abs(b * dx + a * dz) - hz; if (u > 0.5 || v > 0.5 || Math.max(u, v) < -0.6 || f.y > hi || f.y < lo - 1.5) continue; const n = (votes.get(f.m) ?? 0) + f.w; votes.set(f.m, n); if (n > most) { most = n; best = f.m; } }
+      if (!best) continue; const L = best.layer, k: WallLook['k'] = L === 4 ? 0 : L === 32 ? 1 : L === 11 || L === 18 || L === 35 || (L > 4 && L < 11) || L === 36 || best.kind === Kind.GLASS || best.kind === Kind.METAL ? 3 : 2, few = (q: number): number => (q & 0xf0f0f0) | 0x080808, col = few(best.col), col2 = few(best.col2), id = `${k}|${col}|${col2}`; let n = ids.get(id);
+      if (n === undefined) { if (this.looks.length > 250) continue; n = this.looks.push({ k, col, col2 }); ids.set(id, n); } c.look = n;
+    }
+  }
 
   // ---------------------------------------------------------------- physics
   solid(x: number, y: number, z: number, hx: number, hy: number, hz: number, surface: SurfaceKind): void {
@@ -421,6 +442,7 @@ export class WorldBuilder {
   };
   /** Paint all patches into 0.5 m height tiles. Cells nobody declared stay EMPTY and fall through to the land. */
   bakeGround(_bounds?: unknown): void {
+    this.dress(); this.props.push(...this.hung); this.hung.length = 0; // the last step of every build
     const T: (Int16Array | null)[] = new Array(4 * TOFF * TOFF).fill(null), won = new Map<number, Uint8Array>(), xs: number[] = [], land = this.terrain;
     for (const over of [false, true]) for (const g of this.patches) {
       if (g.over !== over) continue; const p = g.pts;
@@ -455,6 +477,9 @@ export class WorldBuilder {
     const w = this.world(x, o.y ?? 0, z), p: PropPlacement = { type, x: w.x, y: o.y === undefined ? this.groundY(w.x, w.z) : w.y, z: w.z, heading: this.headingWorld(heading), scale: o.scale, tint: o.tint };
     this.props.push(p); return p;
   }
+  /** What hangs on a house, high up: balconies, awnings (propdefs-fronts.ts). They join the props at the end of the build, so nobody who looks for a free place on the pavement meanwhile sees them, and the city stays as it is. y = foot, local. */
+  readonly hung: PropPlacement[] = [];
+  hang(type: string, x: number, y: number, z: number, o: { scale?: number; tint?: number } = {}): void { const w = this.world(x, y, z); this.hung.push({ type, x: w.x, y: w.y, z: w.z, heading: this.headingWorld(0), ...o }); }
   /**
    * A mesh from a model pack (public/assets/map_*.bin, props.bin) as part of the static world. Local coordinates like prop(), y is exact.
    * Drawn instanced: one draw call per name. `<name>_lo` takes over past about 120 m if the pack has it. Near ones cast shadows and show in
@@ -512,7 +537,7 @@ export class WorldBuilder {
       else if (c.t === 'hull') d = R.ColliderDesc.convexHull(c.pts);
       else d = R.ColliderDesc.trimesh(c.pts, c.idx, R.TriMeshFlags.FIX_INTERNAL_EDGES);
       if (!d) continue;
-      ph.tag(ph.world.createCollider(d.setCollisionGroups(G).setFriction(c.surface === 'wall' ? 0.25 : 0.7).setRestitution(0.05), body), { kind: 'world', surface: c.surface }); if (++n % 60 === 0) yield n;
+      ph.tag(ph.world.createCollider(d.setCollisionGroups(G).setFriction(c.surface === 'wall' ? 0.25 : 0.7).setRestitution(0.05), body), c.t !== 'mesh' && c.look ? { kind: 'world', surface: c.surface, look: c.look } : { kind: 'world', surface: c.surface }); if (++n % 60 === 0) yield n;
     }
     yield this.colliderDefs.length;
   }

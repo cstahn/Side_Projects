@@ -183,8 +183,8 @@ function lighthouse(b: WorldBuilder, kit: Kit): void {
 }
 /** East and west of the town: palms, hoardings, a filling station that chains nicely. */
 function seaSide(b: WorldBuilder, kit: Kit, r: Rng): void {
-  // SALTY FUEL, by the west end of the boulevard
-  b.at(-243, F, 694, -2.2, () => { b.box(0, 5, 0, 15, 0.8, 9, Sweet.white, { bottom: true, bevel: 0.15 }); for (const s of [-1, 1]) b.box(s * 5.4, 0, 0, 0.5, 5, 0.5, Sweet.white, { solid: 'wall' }); b.neonBand(rect(-7.5, -4.5, 7.5, 4.5), 5.4, mat(0xb03a2c, { gloss: 0.5 }), 0.34, 0.02); say(b, 'LAST GAS', 0, 6.1, -4.3, 0, 1.4, Sign.red, { deep: 0.16 }); for (const x of [-3.4, 3.4]) b.beam(x, 5.8, -4.12, x, 7.4, -4.12, 0.08, Sweet.steelDark); for (const x of [-4.5, 0, 4.5]) { b.box(x, 4.86, 0, 2.4, 0.14, 1, Neo.cream, { bottom: true }); b.lamp({ x, y: 4.4, z: 0, color: 0xfff0d8, intensity: 1.1, radius: 12, halo: 0 }); } for (const x of [-3, 0, 3]) put(b, 'gas_pump', x, 0, 0, { y: 0 }); put(b, 'barrel', 6.6, 2.4, 0, { y: 0 }); put(b, 'barrel', 6.9, 1.2, 0, { y: 0 }); put(b, 'vending_machine', -7, 5.4, 0, { y: 0 }); });
+  // LAST GAS, by the west end of the boulevard: canopy, columns and pumps are a house that falls (houses-list.ts, kind 'petrol'). Here is only what stands about
+  b.at(-243, F, 694, -2.2, () => { put(b, 'barrel', 6.6, 2.4, 0, { y: 0 }); put(b, 'barrel', 6.9, 1.2, 0, { y: 0 }); put(b, 'vending_machine', -7, 5.4, 0, { y: 0 }); });
   for (const [x, z, h, i] of [[-300, 654, -0.7, 7], [596, 700, 2.6, 0], [740, 575, 2.4, 1], [796, 470, 2.9, 7], [36, 498, Math.PI, 1], [-300, 520, -2.2, 0]] as const) { const y = b.groundY(x, z); kit.billboard(x, y + 4.6, z, h, 13, 6.6, Pics.billboards[i], { legs: 4.6, power: 0.3 }); }
   for (let i = 0; i < 16; i++) { const x = 566 + i * 14 + r.range(-3, 3), z = 684 - i * 11.4 + r.range(-6, 6); put(b, i % 4 === 3 ? 'bush' : 'palm', x - 14, z - 22, i); }
   for (const [x, z] of [[-300, 690], [-286, 706], [-276, 730], [-250, 760], [-316, 700], [600, 746], [622, 738], [676, 700], [700, 676]] as const) put(b, 'palm', x, z, x);

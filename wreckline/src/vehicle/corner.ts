@@ -83,19 +83,29 @@ export const HAND = { c0: 2.6, c1: 0.045, c2: 0.0017, races: true, arc: 1.6, sli
 export const rolls = (v: number): number => HAND.c0 + v * HAND.c1 + v * v * HAND.c2;
 /** far = nothing to do yet, fits = go on like this, ease = let go of GAS, brake = letting go is not enough. */
 export type Fit = 'far' | 'fits' | 'ease' | 'brake';
-/** What a turn can be taken at by hand, m/s. `vc` on the sign is for careful hands in a normal car; this adds the tyres of the mode, the weight and the rain. */
-export function handSpeed(vc: number, v: Vehicle): number { const h = v.def.handling, race = ((v as { feel?: { corner: number } }).feel?.corner ?? 1) > 1.05; return vc * (race ? 1.2 : 1.1) * Math.sqrt(0.5 + 0.5 * v.wetGrip) * (1 - clamp((1.5 - h.steerRate) * 0.8, 0, 0.25)); }
+/** What a turn can be taken at by hand, m/s. `vc` on the sign is for careful hands in a normal car; this adds the tyres of the mode, the weight, the rain and the ground under the wheels: Flash Flood runs on dirt. */
+export function handSpeed(vc: number, v: Vehicle): number { const h = v.def.handling, race = ((v as { feel?: { corner: number } }).feel?.corner ?? 1) > 1.05; return vc * (race ? 1.2 : 1.1) * Math.sqrt((0.5 + 0.5 * v.wetGrip) * clamp((v as { surfGrip?: number }).surfGrip ?? 1, 0.5, 1)) * (1 - clamp((1.5 - h.steerRate) * 0.8, 0, 0.25)); }
+/**
+ * The same for the turn itself. Two kinds do not go by `vc` alone. A hairpin: no corner to cut there, the car has to go round the middle of the road (Switchback Road and the U-turns behind the beach: whoever came at what the
+ * sign called fitting ran 10 m wide). And a long fast sweep: at 140 mph the tyres hold a sixth less than at 90, and what is left has to last for a hundred metres.
+ */
+export function turnSpeed(T: { angle?: number; vc?: number; r?: number; half?: number }, v: Vehicle): number {
+  const h = handSpeed(T.vc ?? 25, v), a = Math.abs(T.angle ?? 0), sweep = h * (1 - 0.09 * clamp(((T.vc ?? 25) - 40) / 12, 0, 1)); if (a < 1.7 || !T.r) return sweep; const c = Math.cos(Math.min(3.1, a) / 2), R = Math.max(6, T.r) + (Math.max(0, (T.half ?? 8) - 2.4) * c) / (1 - c);
+  return sweep + (Math.min(sweep, Math.sqrt(26 * R) * (h / (T.vc ?? 25))) - sweep) * clamp((a - 1.7) / 0.4, 0, 1);
+}
 /** Does the speed fit the turn that is on the sign? `was` = the last answer: it takes 1.5 m/s to change it back, so the plate does not flicker. */
-export function fitOf(T: { dist: number; vc?: number } | null | undefined, v: Vehicle, was: Fit = 'far'): Fit {
-  if (!T) return 'far'; const s = v.speed, h = handSpeed(T.vc ?? 25, v), over = (a: number, s0: number, on: boolean): boolean => s > Math.sqrt(h * h + 2 * a * Math.max(0, T.dist - s0 * s)) + (on ? -1.5 : 0);
+export function fitOf(T: { dist: number; vc?: number; angle?: number; r?: number; half?: number } | null | undefined, v: Vehicle, was: Fit = 'far'): Fit {
+  if (!T) return 'far'; const s = v.speed, h = turnSpeed(T, v), over = (a: number, s0: number, on: boolean): boolean => s > Math.sqrt(h * h + 2 * a * Math.max(0, T.dist - s0 * s)) + (on ? -1.5 : 0);
   return over(18, 0.4, was === 'brake') ? 'brake' : over(6, 0.25, was === 'ease' || was === 'brake') ? 'ease' : T.dist < 20 + s * 2.5 + (was === 'fits' ? 15 : 0) ? 'fits' : 'far';
 }
 /** The same for a plate people have to read: a word stays for half a second. BRAKE may come at once. One per sign; `of` changes with the turn and starts it afresh. */
 export class Fitting {
-  now: Fit = 'far'; private t = 9; private x = Infinity; private z = Infinity;
-  step(dt: number, T: { dist: number; angle: number; vc?: number; x?: number; z?: number } | null | undefined, v: Vehicle): Fit {
-    if (T && Math.hypot((T.x ?? 0) - this.x, (T.z ?? 0) - this.z) > 22 || !T) { this.x = T?.x ?? (T ? 0 : Infinity); this.z = T?.z ?? (T ? 0 : Infinity); this.now = 'far'; this.t = 9; }
-    this.t += dt; const n = fitOf(T, v, this.now); if (n !== this.now && (this.t >= 0.5 || n === 'brake')) { this.now = n; this.t = 0; } return this.now;
+  now: Fit = 'far'; private t = 9; private x = Infinity; private z = Infinity; /** What the first turn alone says. */ private mine: Fit = 'far';
+  /** `N` = the turn after it: one that comes right behind and needs less speed counts as well, or a hairpin behind a gentle bend is told when it is too late. `inside` = the car is in the first one already: that one is judged no more. */
+  step(dt: number, T: { dist: number; angle: number; vc?: number; x?: number; z?: number; r?: number; half?: number } | null | undefined, v: Vehicle, N: { dist: number; angle: number; vc?: number; r?: number; half?: number } | null = null, inside = false): Fit {
+    if (T && Math.hypot((T.x ?? 0) - this.x, (T.z ?? 0) - this.z) > 22 || !T) { this.x = T?.x ?? (T ? 0 : Infinity); this.z = T?.z ?? (T ? 0 : Infinity); this.now = this.mine = 'far'; this.t = 9; }
+    const a = inside ? this.mine : (this.mine = fitOf(T, v, this.now)), b = T && N && N.vc !== undefined ? fitOf(N, v, this.now) : 'far', n = a === 'brake' || b === 'brake' ? 'brake' : a === 'ease' || b === 'ease' ? 'ease' : a;
+    this.t += dt; if (n !== this.now && (this.t >= 0.5 || n === 'brake')) { this.now = n; this.t = 0; } return this.now;
   }
 }
 /** The car is just going round the corner that was on the sign, or straightening out behind it: nobody plans another way now (modes/lead.ts, rivals/open.ts). */

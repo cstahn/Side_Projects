@@ -165,7 +165,7 @@ export interface LightHandle { pos: V3; dir?: V3; intensity: number; radius: num
 
 // ------------------------------------------------------------------ physics
 export type ColliderRef =
-  | { kind: 'world'; surface: SurfaceKind }
+  | { kind: 'world'; surface: SurfaceKind; /** A house wall: 1 + number in WorldBuilder.looks (what it is made of). Without it a wall gets no holes. */ look?: number }
   | { kind: 'vehicle'; vehicle: Vehicle }
   | { kind: 'prop'; index: number }
   | { kind: 'debris'; index: number; instigator: ActorId; until: number }

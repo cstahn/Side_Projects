@@ -35,7 +35,7 @@ describe.runIf(!!process.env.WL_BROWSER)('a page that stays upright', () => {
     });
   });
 
-  const SCREENS = ['title', 'menu', 'events', 'events;mode=arena', 'garage', 'garage;tab=a', 'garage;tab=tune', 'settings', 'settings;page=comfort', 'settings;page=sound', 'settings;page=screen', 'settings;page=data', 'pause', 'results', 'results;cards', 'map;free', 'crashsites', 'club', 'hud-done'];
+  const SCREENS = ['title', 'menu', 'events', 'events;mode=arena', 'garage', 'garage;tab=a', 'garage;tab=tune', 'garage;tab=gear', 'settings', 'settings;page=comfort', 'settings;page=sound', 'settings;page=screen', 'settings;page=data', 'pause', 'results', 'results;cards', 'map;free', 'crashsites', 'club', 'hud-done'];
   for (const P of PAGES) it(`${P.join(' ')}: every button of every screen can be seen, is free and big enough`, async () => {
     const bad: string[] = []; for (const s of SCREENS) {
       const o = await open(P, `ui-dev.html#${s}`); await o.p.waitForTimeout(/results|done/.test(s) ? 4200 : 500); for (const t of await targets(o.p)) if (t.why) bad.push(`${s}: ${t.name}: ${t.why}`);

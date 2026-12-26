@@ -4,11 +4,11 @@ import { ITEM, PIECE } from './officer';
 
 interface Row { text: string; n: number; amount: number }
 export class Bill {
-  /** Before the multiplier. */ raw = 0; /** Broken with a hand on the stick, or by a blast of somebody who steers. The first hit alone feeds no fire, and neither does tapping BOOM. */ fuel = 0; lit = false; mult = 1; wrecks = 0; heavies = 0; props = 0; blasts = 0; pieces = 0; bonus = 0; /** Steps of the plan that went up without the player: a tip, not multiplied. */ luck = 0; /** Paid on top so that a plan followed to the end is worth silver. */ round = 0; private rows = new Map<string, Row>(); private pay = 0;
+  /** Before the multiplier. */ raw = 0; /** Broken with a hand on the stick, or by a blast of somebody who steers. The first hit alone feeds no fire, and neither does tapping BOOM. */ fuel = 0; lit = false; mult = 1; wrecks = 0; heavies = 0; props = 0; blasts = 0; pieces = 0; houses = 0; bonus = 0; /** Steps of the plan that went up without the player: a tip, not multiplied. */ luck = 0; /** Paid on top so that a plan followed to the end is worth silver. */ round = 0; private rows = new Map<string, Row>(); private pay = 0;
   /** The line of the pile-up: every wreck counts, whoever did it. Not multiplied. */ get pile(): number { return pileWorth(this.wrecks); }
   get total(): number { return Math.round(this.raw * this.mult) + this.pile + this.bonus + this.luck + this.round; }
   /** After car(): has the pile-up just reached the next step (5, 10, 15 ...)? */ get grown(): boolean { return this.wrecks % PILE.step === 0 && this.wrecks <= PILE.step * PILE.top; }
-  clear(): void { this.raw = this.fuel = this.wrecks = this.heavies = this.props = this.blasts = this.pieces = this.bonus = this.luck = this.round = this.pay = 0; this.mult = 1; this.lit = false; this.rows.clear(); }
+  clear(): void { this.raw = this.fuel = this.wrecks = this.heavies = this.props = this.blasts = this.pieces = this.houses = this.bonus = this.luck = this.round = this.pay = 0; this.mult = 1; this.lit = false; this.rows.clear(); }
   private add(key: string, text: string, price: number, own: boolean, n = 1): number { const amount = Math.round(price); let r = this.rows.get(key); if (!r) this.rows.set(key, (r = { text, n: 0, amount: 0 })); r.n += n; r.amount += amount; this.raw += amount; if (own && this.lit) this.fuel += amount; return amount; }
   /** What a car costs when the player breaks it: the price on every label. */ static car(def: string): number { return PRICE[def] ?? 200_000; }
   /** ... and a pane of glass or a piece of street furniture that is worth so many points on the road. */ static prop(value: number): number { return value * BILL.prop; }
@@ -17,7 +17,9 @@ export class Bill {
   car(def: string, heavy: boolean, own = true, k = 1): number { this.wrecks++; if (heavy) this.heavies++; return own ? this.add(def, ITEM[def] ?? 'Vehicles, assorted', Bill.car(def) * k, true) : this.stray(Bill.car(def)); }
   /** Hit once more, by hand. */
   again(def: string): number { return this.add('again', 'Hit again, to be sure', Math.round((Bill.car(def) * BILL.again) / 1000) * 1000, true); }
-  prop(value: number, force: number, glass: boolean, own = true): number { this.props++; const p = Bill.prop(value) * (glass ? 1 : force); return own ? this.add(glass ? 'glass' : 'prop', glass ? 'Glass, per pane' : 'Street furniture', p, true) : this.stray(p); }
+  prop(value: number, force: number, /** What it is: glass, holes in houses and what hangs on them always cost the same. */ what: boolean | 'wall' | 'front', own = true): number { this.props++; const p = Bill.prop(value) * (what ? 1 : force), [k, t] = what === 'wall' ? ['wall', 'Walls, now with a door'] : what === 'front' ? ['front', 'Balconies and awnings'] : what ? ['glass', 'Glass, per pane'] : ['prop', 'Street furniture']; return own ? this.add(k, t, p, true) : this.stray(p); }
+  /** A house came down. */
+  house(size: keyof typeof BILL.house, own = true): number { this.houses++; return this.add('house', 'Small business, closed for good', BILL.house[size] * (own ? 1 : BILL.fluke), own); }
   paint(speed: number, own = true): void { if (own) this.add('paint', 'Paintwork', speed * BILL.paint, true, 0); else this.stray(speed * BILL.paint); }
   blast(share = 1, own = true): number { return own ? this.add('blast', 'Loud noises', BILL.blast * share, true) : this.stray(BILL.blast * share); }
   /** The n-th bang of a wreck that burns by itself: a share of what the player has broken so far by steering and blasting. */

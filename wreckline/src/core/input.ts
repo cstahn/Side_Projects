@@ -4,7 +4,7 @@ import { approach, clamp } from './math';
 import { BRAKE, BrakePedal, GasPedal, Latch, lever, type BrakeFeel, type Pedal } from './pedals';
 import { budget } from './tier';
 
-const KEYS: Record<string, InputAction> = { KeyQ: 'bank', Enter: 'confirm', NumpadEnter: 'confirm', KeyE: 'mayhem', KeyF: 'powerup', KeyR: 'reset', Escape: 'pause', KeyP: 'pause', KeyC: 'camera', KeyH: 'flash', KeyL: 'flash', KeyX: 'detonate' };
+const KEYS: Record<string, InputAction> = { KeyQ: 'bank', Enter: 'confirm', NumpadEnter: 'confirm', KeyE: 'mayhem', KeyF: 'powerup', KeyJ: 'powerup' /* for a right hand beside A and D */, KeyR: 'reset', Escape: 'pause', KeyP: 'pause', KeyC: 'camera', KeyH: 'flash', KeyL: 'flash', KeyX: 'detonate' };
 const PADS: [number, InputAction][] = [[3, 'bank'], [5, 'mayhem'], [4, 'powerup'], [8, 'reset'], [9, 'pause'], [10, 'flash'], [11, 'camera']];
 /** Keys that count as a fresh press for talk and fly-overs. */ const GO = new Set(['KeyW', 'ArrowUp', 'ShiftLeft', 'ShiftRight', 'Enter', 'NumpadEnter']);
 const GAME_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', ...Object.keys(KEYS)]);
@@ -45,13 +45,15 @@ export class Input implements IInput {
   /** Drop queued presses, e.g. when a menu closes. */
   flush(): void { this.queue.length = 0; this.now.clear(); this.news = this.isNew = false; }
 
+  /** FIRE held on keys or pad: again every 0.35 s, but only with a launcher that goes on shooting (weapons/weapons.ts). A thumb does the same in ui/hud/thumbs.ts. */ private held = 0;
+  private hold(on: boolean, dt: number): void { if (!on) { this.held = 0; return; } if ((this.held += dt) < 0.35) return; this.held -= 0.35; if (((this.g as Partial<Game>).weapons as { repeats?: boolean } | undefined)?.repeats) this.queue.push('powerup'); }
   /** Poll devices once per drawn frame. */
   update(_dt: number, realDt: number): void {
     const auto = this.g.settings.v.autoDrive;
     const d = this.drive, k = this.keys, key = (a: string, b: string) => (k.has(a) || k.has(b) ? 1 : 0);
     const kt = key('KeyD', 'ArrowRight') - key('KeyA', 'ArrowLeft'); this.kSteer = approach(this.kSteer, kt, realDt * (kt === 0 ? 7 : Math.sign(kt) !== Math.sign(this.kSteer) ? 11 : 5.2));
     let steer = this.kSteer, thr = key('KeyW', 'ArrowUp'), hit = !!key('KeyS', 'ArrowDown'), direct = 0, drift = k.has('Space'), boost = k.has('ShiftLeft') || k.has('ShiftRight');
-    const pad = navigator.getGamepads?.().find((p) => p && p.connected && p.mapping === 'standard');
+    const pad = navigator.getGamepads?.().find((p) => p && p.connected && p.mapping === 'standard'); this.hold(k.has('KeyF') || k.has('KeyJ') || !!pad?.buttons[4]?.pressed, realDt);
     if (pad) {
       const x = pad.axes[0], dz = .12, sx = Math.abs(x) < dz ? 0 : (Math.sign(x) * (Math.abs(x) - dz)) / (1 - dz), b = pad.buttons.map((q) => q.pressed), rt = pad.buttons[7]?.value ?? 0, lt = pad.buttons[6]?.value ?? 0;
       if (sx || rt > .05 || lt > .05 || b.some(Boolean)) this.device = 'gamepad';

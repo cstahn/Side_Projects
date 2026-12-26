@@ -14,8 +14,14 @@ export const formOf = (d: Pick<SaveData, 'form'>): number => (typeof d.form === 
 export const RUNG = [-0.07, 0, 0.05];
 /** In a duel the rival looks at the other car (Rivals.duel): so many seconds in front they try to be at the flag. The first one lets the player win a little more often than not, the third is a fight. */
 export const edgeOf = (form: number, wins: number): number => [-0.6, -0.2, 0.2][Math.min(2, wins)] + clamp((form - STREET) * 1.2, -0.6, 0.6);
-/** The same drivers are not equally hard to beat everywhere. Measured over many races of three test drivers: in the narrow streets behind the beach, the second race of most players, they won by a sixth. And by hand Lumen Dash takes a tenth longer than they need: nothing but bends, and since v0.4 all of them are the driver's (tests/zz-car-field.test.ts, tests/hands-robots.test.ts). */
-const TRACK: Record<string, number> = { 'race-candy': -0.55, 'race-lumen': -0.6 };
+/**
+ * The same drivers are not equally hard to beat everywhere: they plan every bend of a road they know, a hand sees it on the sign. In plain streets that is nothing, on Switchback Road and behind the beach half a minute. So each race has its own number, measured
+ * since v0.4 by hand: a decent driver with two thumbs (Hands in debug/bot.ts, three seeds) against the field at the form of a new player (tests/zz-driver-races.test.ts, tests/zz-car-field.test.ts). -0.7 makes them about an eighth slower.
+ */
+const TRACK: Record<string, number> = {
+  'race-candy': -0.95, 'race-post': -0.35, 'race-lumen': -0.7, 'race-rust': -0.25, 'wreckline-lap': -0.2, 'candy-lost-property': -0.4, 'rw-inventory': -0.5, 'rw-bridge-too-short': -0.3, 'race-ring': -0.25, 'race-glass2': -0.4, 'city-4': -0.6, 'race-rust2': -0.8, 'race-red2': -0.7,
+  'flash-flood': -0.9, 'wreckline-widdershins': -1, 'race-red': -1.05, 'candy-needlework': -2.2, 'city-1': -1.05, 'glass-curtain': -1.05, 'glass-errands': -1.6, 'hairpin-happiness': -1.6, 'city-2': -1.15, 'flood-warning': -1.7, 'city-3': -2.2,
+};
 /** How well they drive today, 0 = warm-up, 1 = street, 2 = midnight; below that for people who are still learning, a little beyond for those who win everything. */
 export const paceOf = (form: number, duel: RivalKey | undefined, wins = 0, id = ''): number => { const f = form + (duel ? RUNG[Math.min(2, wins)] : 0); return (f < STREET ? 0.24 - (STREET - f) * 6 : 0.24 + (f - STREET) * 2.8) + (TRACK[id] ?? 0); }; // below that it goes down quickly: whoever is new and slow is to win a race soon
 /**

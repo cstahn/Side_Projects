@@ -24,13 +24,16 @@ export const SITE_LIST: readonly Row[] = [
   ['rush-hour', 'Rush Hour', 'ring', 'Eight lanes of motorway', 7],
 ];
 export const EVENT = 'crash-';
+/** Medal lines that moved since the site was built. Here and not beside the site, because the files of the districts are part of the fingerprint of the baked map (tools/lib/map-hash.mjs); with the next bake they may go there.
+ *  LAST GASP is a house that falls since v0.4: in 30 steered runs it was worth 65 million in the middle. These lines give as many golds, silvers and bronzes as before. */
+const MOVED: Record<string, [number, number, number]> = { 'checkout-time': [80_000_000, 200_000_000, 430_000_000] };
 let extra: CrashSite[] = [], seen = -1, joined: CrashSite[] = [];
 /** Tests and dev pages: try a site that no district has yet. */
 export function tryoutSites(s: CrashSite[]): void { extra = s; seen = -1; }
 /** Sites in the city, later ones replace earlier ones with the same id. */
 export function allSites(): CrashSite[] {
   let n = extra.length; for (const d of DISTRICTS) n += 100 + (d.data?.sites.length ?? 0); if (n === seen) return joined; seen = n; const m = new Map<string, CrashSite>();
-  const home = DISTRICTS.some((d) => d.id === 'glasshouse') ? glasshouseSites : []; for (const s of [...home, ...DISTRICTS.flatMap((d) => d.data?.sites ?? []), ...extra]) m.set(s.id, s);
+  const home = DISTRICTS.some((d) => d.id === 'glasshouse') ? glasshouseSites : []; for (const s of [...home, ...DISTRICTS.flatMap((d) => d.data?.sites ?? []), ...extra]) m.set(s.id, MOVED[s.id] ? { ...s, medals: MOVED[s.id] } : s);
   const at = (id: string) => { const i = SITE_LIST.findIndex((r) => r[0] === id); return i < 0 ? 99 : i; }; return (joined = [...m.values()].sort((a, b) => at(a.id) - at(b.id)));
 }
 export const siteById = (id: string | undefined): CrashSite | undefined => { if (!id) return undefined; const k = id.startsWith(EVENT) ? id.slice(EVENT.length) : id; return allSites().find((s) => s.id === k); };

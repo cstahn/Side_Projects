@@ -19,8 +19,8 @@ function game(event = 'race-glass', standings: object[] = []) {
 }
 
 describe('the club list', () => {
-  test('forty orders, each with a stamp, a pay and a run; short enough for a phone', () => {
-    expect(ORDERS.length).toBe(40); expect(new Set(ORDERS.map((o) => o.id)).size).toBe(40); for (const o of ORDERS) { expect(o.text.length, o.text).toBeLessThanOrEqual(42); expect(Object.keys(o.pay).length).toBe(1); expect(o.need).toBeGreaterThan(0); }
+  test('forty-four orders, each with a stamp, a pay and a run; short enough for a phone', () => {
+    expect(ORDERS.length).toBe(44); expect(new Set(ORDERS.map((o) => o.id)).size).toBe(44); for (const id of ['rockets', 'houses', 'bangs', 'one-tanker']) { const i = ORDERS.findIndex((o) => o.id === id); for (const j of [i - 1, i + 1]) expect(ORDERS[j].go, `${id}: its neighbours lie somewhere else`).not.toBe(ORDERS[i].go); } for (const o of ORDERS) { expect(o.text.length, o.text).toBeLessThanOrEqual(42); expect(Object.keys(o.pay).length).toBe(1); expect(o.need).toBeGreaterThan(0); }
     for (const p of CLUB_PAINTS) expect(ORDERS.filter((o) => o.pay.paint === p.id).length, p.id).toBe(1); expect(new Set(ORDERS.slice(0, 3).map((o) => o.go.mode + (o.go.event ?? ''))).size, 'the first three give a choice').toBeGreaterThan(1);
   });
   test('three are open, a new one comes for one that is done, and the whole list can be finished once', () => {
@@ -28,7 +28,7 @@ describe('the club list', () => {
     for (let i = 0; i < 11; i++) c.count('traffic', 1, 'sedan'); expect(orders(d)[0].have).toBe(11); c.reset(); c.count('traffic', 1, 'sedan'); expect(orders(d)[0].have, 'all in one run: a new run starts again, the best one is remembered').toBe(11); for (let i = 0; i < 11; i++) c.count('traffic', 1, 'sedan');
     expect(clubOf(d).done).toEqual(['warm-up']); expect(d.scrap).toBe(scrap + 120); expect(toasts).toEqual(['CLUB ORDER DONE']); expect(lines[0]).toMatch(/^NEW STAMP: /); expect(clubOf(d).open.length).toBe(3);
     raw.sky.preset = 'rain'; d.owned.push('ballast'); for (let k = 0; k < 200 && clubOf(d).open.length; k++) { const o = orders(d)[0].order; raw.sky.w.hour = o.light === 'day' ? 12 : 23; raw.modes.event.id = o.in === 'rush' ? 'rush' : 'race-glass'; raw.modes.view.mode = o.in ?? 'race'; raw.vehicles.player.def.id = o.car ? 'ballast' : 'rivet'; c.count(o.on, o.need, o.what ?? ''); }
-    expect(clubOf(d).done.length).toBe(40); expect(orders(d)).toEqual([]); expect(clubPaints(d).length).toBe(6); expect(clubPlates(d).length).toBe(ORDERS.filter((o) => o.pay.plate).length);
+    expect(clubOf(d).done.length).toBe(ORDERS.length); expect(orders(d)).toEqual([]); expect(clubPaints(d).length).toBe(6); expect(clubPlates(d).length).toBe(ORDERS.filter((o) => o.pay.plate).length);
   });
   test('weather, light, car and rival count', () => {
     const { g, d, raw } = game(), c = new Club(g, () => {}); d.club = { open: ['van-rain', 'dex', 'night-win'], done: [], have: {} }; c.count('win', 1); expect(d.club.done).toEqual(['night-win']); raw.sky.preset = 'rain'; c.count('win', 1); expect(d.club.done).not.toContain('van-rain'); raw.vehicles.player.def.id = 'lastsupper'; c.count('win', 1); expect(d.club.done).toContain('van-rain'); c.count('pieceon', 1, 'nana'); expect(d.club.done).not.toContain('dex'); c.count('pieceon', 1, 'dex'); expect(d.club.done).toContain('dex');

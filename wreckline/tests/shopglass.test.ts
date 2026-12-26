@@ -12,7 +12,7 @@ import { buildMap, World } from '../src/world/world';
 import { decodeMap, encodeMap } from '../src/world/bake';
 import { glasshouse } from '../src/world/districts/glasshouse';
 import { ring } from '../src/world/districts/ring';
-import { PANE, type Pane, type ShopGlass } from '../src/world/shopglass';
+import { HOLE, PANE, type Pane, type ShopGlass } from '../src/world/shopglass';
 import { PROPS } from '../src/world/propdefs';
 import { createVehicles } from '../src/vehicle/vehicles';
 
@@ -48,7 +48,7 @@ describe('shop windows', () => {
     for (const i of row) { const r = ram(panes[i], 14, 26, 1.6); best = Math.max(best, smashed.length); all += smashed.length; log.push(`${panes[i].x.toFixed(0)},${panes[i].z.toFixed(0)}: ${smashed.length} windows, slowest ${(r.slowest * 3.6).toFixed(0)} km/h`); } console.log(log.join('\n')); expect(row.length).toBeGreaterThan(2); expect(best).toBeGreaterThan(1); expect(all).toBeGreaterThan(row.length);
   });
   /** Windows where the three runs meet nothing but glass: bits of street furniture fly by dice, and this one compares two runs exactly. */
-  const alone = (n: number): number[] => { const l: number[] = []; let other = 0; const off = g.events.on('smash', (e) => { if (e.type !== PANE.type) other++; }); for (const i of good) { other = 0; for (const [deg, sp] of [[90, 18], [35, 24], [12, 30]] as const) ram(panes[i], deg, sp, 1.5); if (!other) l.push(i); if (l.length === n) break; } off(); return l; };
+  const alone = (n: number): number[] => { const l: number[] = []; let other = 0; const off = g.events.on('smash', (e) => { if (e.type !== PANE.type && e.type !== HOLE.type && !PROPS[e.type]?.hung) other++; /* awnings that come off and holes in the wall never touch a car */ }); for (const i of good) { other = 0; for (const [deg, sp] of [[90, 18], [35, 24], [12, 30]] as const) ram(panes[i], deg, sp, 1.5); if (!other) l.push(i); if (l.length === n) break; } off(); return l; };
   test('a broken window holds nobody: the car moves exactly as it does along a plain wall', () => {
     let off = 0, hits = 0; const touch = (G as any).touch; for (const i of alone(4)) for (const [deg, sp] of [[90, 18], [35, 24], [12, 30]] as const) {
       const a = ram(panes[i], deg, sp, 1.5), n = smashed.length, c = g.physics.world.colliders.len(); (G as any).touch = () => {}; const b = ram(panes[i], deg, sp, 1.5); (G as any).touch = touch; hits += n; expect(smashed.length).toBe(0); expect(g.physics.world.colliders.len()).toBe(c); a.trail.forEach((x, k) => { off = Math.max(off, Math.abs(x - b.trail[k])); });

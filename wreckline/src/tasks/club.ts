@@ -1,5 +1,5 @@
 /**
- * THE CLUB LIST: forty small orders, three open at a time, a new one as soon as one is done. No dates, nothing runs out, one that does not suit can be
+ * THE CLUB LIST: forty-four small orders, three open at a time, a new one as soon as one is done. No dates, nothing runs out, one that does not suit can be
  * swapped. Every order leaves a stamp on the wall (src/ui/screens/club.ts) and pays scrap, a club paint for any vehicle, or a silly number plate.
  * Plain data on top; the class counts. It hears about everything through Garage.count() (garage.ts) and keeps its state in save.d.club.
  */
@@ -9,8 +9,8 @@ import { lightAt } from '../modes/events';
 import { eventOpen, wetOpen } from './economy';
 import type { Count } from './goals';
 
-/** On top of what the goals count: any race won, a find, a set piece dropped, somebody wrecked by one, a near miss, dollars of a crash. */
-export type ClubCount = Count | 'win' | 'find' | 'piece' | 'pieceon' | 'near' | 'bill';
+/** On top of what the goals count: any race won, a find, a set piece dropped, somebody wrecked by one, a near miss, dollars of a crash; a car hit by a rocket, a house brought down, bangs in one chain, cars that one tanker has wrecked. */
+export type ClubCount = Count | 'win' | 'find' | 'piece' | 'pieceon' | 'near' | 'bill' | 'rocket' | 'house' | 'bangs' | 'tanker';
 export interface Order {
   id: string; text: string; /** In two or three words, where a list says what was won: "Club stamp: Near misses". */ short: string; need: number; on: ClubCount;
   /** All in one run: what is counted starts again with every run. */ run?: true; /** One try has to be that good. */ best?: true;
@@ -32,9 +32,11 @@ export const ORDERS: readonly Order[] = [
   { id: 'podium', text: 'Finish a race on the podium', short: 'Podium', need: 1, on: 'podium', stamp: 'trophy', pay: { scrap: 150 }, go: RACE },
   { id: 'crane', text: 'Drop 2 big things on the street', short: 'Big drops', need: 2, on: 'piece', stamp: 'burst', pay: { plate: 'OOPS 1' }, go: RUSH },
   { id: 'bill-60', text: 'Cause a bill of $60 million', short: '$60 million', need: 60_000_000, on: 'bill', best: true, stamp: 'pileup', pay: { scrap: 180 }, go: CRASH },
+  { id: 'rockets', text: 'Hit 10 cars with rockets', short: '10 rocket hits', need: 10, on: 'rocket', stamp: 'rocket', pay: { scrap: 150 }, go: RUSH },
   { id: 'three-near', text: 'Miss 15 cars by a whisker', short: 'Near misses', need: 15, on: 'near', stamp: 'eye', pay: { scrap: 120 }, go: ROAM },
   { id: 'taxi', text: 'Wreck 5 taxis', short: '5 taxis', need: 5, on: 'traffic', what: 'taxi', stamp: 'car', pay: { paint: 'newsprint' }, go: RUSH },
   { id: 'start', text: 'Make 2 perfect starts', short: 'Perfect starts', need: 2, on: 'start', stamp: 'clock', pay: { scrap: 150 }, go: RACE },
+  { id: 'houses', text: 'Bring down 3 houses in one Rush', short: '3 houses', need: 3, on: 'house', run: true, in: 'rush', stamp: 'home', pay: { plate: 'NO ROOF' }, go: RUSH },
   { id: 'five-finds', text: 'Find 5 hidden things', short: '5 finds', need: 5, on: 'find', stamp: 'hidden', pay: { plate: 'FND U 5' }, go: ROAM },
   { id: 'bowl', text: 'Top three in an arena', short: 'Arena top three', need: 1, on: 'arenatop', stamp: 'arena', pay: { scrap: 200 }, go: ARENA },
   { id: 'sideways', text: 'Drift for 40 seconds in the rain', short: 'Rain drift', need: 40, on: 'drift', wet: true, stamp: 'drift', pay: { plate: 'SLIPPY' }, go: RUSH },
@@ -51,12 +53,14 @@ export const ORDERS: readonly Order[] = [
   { id: 'clean', text: 'Win a circuit without a wreck', short: 'Clean circuit', need: 1, on: 'cleancircuit', stamp: 'star', pay: { scrap: 300 }, go: RACE },
   { id: 'shop', text: 'Smash 200 things in free roam', short: '200 smashes', need: 200, on: 'roamsmash', stamp: 'glassy', pay: { scrap: 200 }, go: ROAM },
   { id: 'gold', text: 'Win gold at a crash site', short: 'First gold', need: 1, on: 'gold', stamp: 'trophy', pay: { plate: 'BOOM 1' }, go: CRASH },
+  { id: 'bangs', text: 'Set off a chain of 5 bangs', short: 'Chain of 5', need: 5, on: 'bangs', best: true, stamp: 'flame', pay: { scrap: 250 }, go: RUSH },
   { id: 'rain-win', text: 'Win a race in the rain', short: 'Rain win', need: 1, on: 'win', wet: true, stamp: 'flag', pay: { paint: 'swimming' }, go: RACE },
   { id: 'quarter', text: 'Bank 250,000 in one Rush', short: 'Rush 250,000', need: 250_000, on: 'rush', best: true, stamp: 'bank', pay: { scrap: 280 }, go: RUSH },
   { id: 'nana', text: 'Wreck Nana. She will understand', short: 'Nana wrecked', need: 1, on: 'rival', what: 'nana', stamp: 'helmet', pay: { plate: 'NO TEA' }, go: ARENA },
   { id: 'ten-finds', text: 'Find 10 more hidden things', short: '10 finds', need: 10, on: 'find', stamp: 'hidden', pay: { scrap: 350 }, go: ROAM },
   { id: 'tankers', text: 'Wreck 2 fuel tankers', short: 'Fuel tankers', need: 2, on: 'traffic', what: 'tanker', stamp: 'siren', pay: { scrap: 260 }, go: RUSH },
   { id: 'arena-win', text: 'Win an arena', short: 'Arena win', need: 1, on: 'arenawin', stamp: 'arena', pay: { scrap: 320 }, go: ARENA },
+  { id: 'one-tanker', text: 'Wreck 5 cars with one tanker', short: 'One big tanker', need: 5, on: 'tanker', best: true, stamp: 'burst', pay: { plate: 'WELL DUN' }, go: RUSH },
   { id: 'van-rain', text: 'Win in a van in the rain', short: 'Van in the rain', need: 1, on: 'win', car: VANS, wet: true, stamp: 'flag', pay: { plate: 'VAN GO' }, go: RACE },
   { id: 'hundred-mill', text: 'Cause a bill of $150 million', short: '$150 million', need: 150_000_000, on: 'bill', best: true, stamp: 'pileup', pay: { scrap: 320 }, go: CRASH },
   { id: 'mixer', text: 'Wreck a cement mixer', short: 'Cement mixer', need: 1, on: 'traffic', what: 'mixer', stamp: 'crash', pay: { plate: 'SET SOLID' }, go: RUSH },

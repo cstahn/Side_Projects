@@ -35,6 +35,7 @@ export class Garage {
   private cards: CarCard[]; private news: string[] = [];
   /** This run: wrecks of the player's own car, rivals wrecked, perfect start. */ private downs = 0; private foes = 0; private hot = false; private booked: unknown = null;
   /** Side tasks won one after the other. */ private row = 0; private sweepN = 0; private sweepT = -99; private flats: number[] = []; private boomT = -99;
+  /** The last tanker of the player's that went up: when, where, how far it reaches, cars it has wrecked. And the last wrecks: some are told before the bang. */ private tank = { t: -99, x: 0, z: 0, r: 0, n: 0 }; private fell: { t: number; x: number; z: number }[] = [];
   private car: Vehicle | null = null; private seen = { flat: 0, nose: 0, loot: 0, treat: 0, slip: 0 };
 
   /** The club list hears everything that is counted here, and a few things more. */ readonly club: Club;
@@ -52,12 +53,13 @@ export class Garage {
     on('driftEnd', (e) => { if (e.v === g.vehicles.player) this.count('drift', e.time); });
     on('land', (e) => { if (e.v !== g.vehicles.player || e.v.wrecked || e.airTime < JUMP) return; this.count('land'); this.count('air', e.airTime); if (e.clean) this.count('jump', e.airTime); });
     on('nearMiss', (e) => { if (e.v === g.vehicles.player) this.club.count('near', 1); }); on('setPieceFired', (e) => { if (e.by === PLAYER) this.club.count('piece', 1); });
-    on('explosion', (e) => { if (e.instigator === PLAYER) this.boomT = g.time.now; });
+    on('explosion', (e) => { if (e.instigator !== PLAYER) return; this.boomT = g.time.now; if (this.crashing) return; if (e.kind === 'rocket' && (g.vehicles.list ?? []).some((v) => v.id !== PLAYER && Math.hypot(v.pos.x - e.pos.x, v.pos.y - e.pos.y, v.pos.z - e.pos.z) < v.def.half.z + 1.6)) this.club.count('rocket', 1); if (e.kind === 'tanker') { const T = this.tank, now = g.time.now; T.t = now; T.x = e.pos.x; T.z = e.pos.z; T.r = e.radius + 8; T.n = this.fell.filter((q) => now - q.t < 0.05 && Math.hypot(q.x - T.x, q.z - T.z) < T.r).length; if (T.n) this.club.count('tanker', T.n); } });
+    on('chainBang', (e) => { if (e.by === PLAYER) this.club.count('bangs', e.n); }); on('houseDown', (e) => { if (e.by === PLAYER && !this.crashing) this.club.count('house', 1); });
     on('raceStart', (e) => { if (e.how === 'perfect') { this.hot = true; this.count('start'); } });
     on('raceFinish', (e) => { if (e.v === g.vehicles.player) this.home(e.place); });
     on('taskEnd', (e) => { if (!e.won) { if (!e.quiet) this.row = 0; return; } this.row++; this.tally('tasks'); if (e.id === 'repo') this.tally('repo'); this.count('task'); this.count('taskrow', this.row); });
     g.events.on('crashBill', (e) => { this.club.count('bill', e.bill); if (e.medal >= 2) this.count('silver'); if (e.medal >= 3) { this.count('gold'); this.count('star3'); } });
-    g.events.on('runStart', () => { this.club.reset(); this.downs = this.foes = this.sweepN = 0; this.sweepT = this.boomT = -99; this.flats.length = 0; this.hot = false; });
+    g.events.on('runStart', () => { this.club.reset(); this.downs = this.foes = this.sweepN = 0; this.sweepT = this.boomT = this.tank.t = -99; this.fell.length = 0; this.flats.length = 0; this.hot = false; });
     g.events.on('runEnd', () => this.over());
   }
   private get m(): ModesLike | undefined { return this.g.modes as unknown as ModesLike | undefined; }
@@ -72,6 +74,7 @@ export class Garage {
     const g = this.g, v = e.victim, now = g.time.now; if (v.id === PLAYER) { this.downs++; return; } if (e.by !== PLAYER) return; const mode = this.m?.view.mode;
     if (v.kind === 'traffic') { if (!this.crashing) { this.tally('traffic'); this.count('traffic', 1, v.def.id); } } else { const who = this.foe(v); if (e.cause === 'setpiece') this.club.count('pieceon', 1, who); this.count('rival', 1, who); if (mode === 'race') this.count('racerivals', ++this.foes); if (mode === 'arena') this.count('arenawreck'); }
     this.sweepN = now - this.sweepT <= SWEEP.gap ? this.sweepN + 1 : 1; this.sweepT = now; this.count('sweep', this.sweepN);
+    { const T = this.tank, p = e.pos; this.fell.push({ t: now, x: p.x, z: p.z }); if (this.fell.length > 16) this.fell.shift(); if (now - T.t < 2 && !this.crashing && Math.hypot(p.x - T.x, p.z - T.z) < T.r) this.club.count('tanker', ++T.n); }
     if (now - this.boomT < BOOM && has(g.vehicles.player, 'donotsmoke')) this.count('blast');
   }
   /** Which rival sits in this car: 'dex'. */ private foe(v: Vehicle): string { const L = (this.g.rivals as unknown as { list?: { vehicle: Vehicle; key?: string }[] } | undefined)?.list; return L?.find((r) => r.vehicle === v)?.key ?? ''; }

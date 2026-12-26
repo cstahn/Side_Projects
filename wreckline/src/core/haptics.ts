@@ -34,6 +34,8 @@ export const BUZZ = {
   land: [[0, 0.5, 22]], landHard: [[0, 0.95, 45], [90, 0.4, 18]], boost: [[0, 0.7, 30], [65, 0.3, 14], [130, 0.25, 12], [195, 0.2, 10]], near: [[0, 0.5, 14], [55, 0.2, 10]],
   bank: [[0, 0.34, 14], [70, 0.5, 18], [140, 0.9, 40]], lost: [[0, 0.95, 80], [150, 0.6, 50]], cell: [[0, 0.35, 14], [70, 0.7, 26]], win: [[0, 0.5, 20], [110, 0.5, 20], [220, 1, 60]], lose: [[0, 0.7, 60], [200, 0.4, 60]],
   go: [[0, 1, 60], [80, 0.4, 20]], count: [[0, 0.34, 18]], snapBack: [[0, 0.9, 40]], fire: [[0, 0.7, 40], [120, 0.3, 14]],
+  /** FIRE: one tap. One more shot after none was left: two. The bar has run dry: two weak ones. */ shot: [[0, 0.6, 26]], loaded: [[0, 0.4, 14], [90, 0.6, 22]], dry: [[0, 0.4, 16], [120, 0.25, 12]],
+  /** A house, in the time it takes (RULES in world/houses.ts): it cracks, then wall after wall goes. The last thump comes from houses.ts itself, because slow motion moves it. */ fall: [[0, 0.45, 18], [450, 0.7, 30], [640, 0.45, 20], [830, 0.6, 26], [1010, 0.45, 20], [1190, 0.7, 32]],
   drift: [[0, 0.24, 8]], purr: [[0, 0.2, 7]], scrape: [[0, 0.3, 10]],
 } as const satisfies Record<string, readonly Tap[]>;
 export type Buzz = keyof typeof BUZZ;
@@ -82,6 +84,7 @@ export function createHaptics(g: Pick<Game, 'settings'> & Partial<Pick<Game, 'ev
     ev.on('impact', (e) => { if (!mine(e.a) && !mine(e.b)) return; const s = e.speed; if (s < 2) return; if (s < 9) h.play('knock', 0.6 + s / 12); else if (s < 22) h.play('hit', 0.75 + s / 60); else h.play('wreck'); });
     ev.on('smash', (e) => { if (e.instigator === PLAYER) h.play(e.big ? 'hit' : 'knock', e.big ? 0.95 : 0.85); });
     ev.on('explosion', (e) => { const k = 1 - far(e.pos) / (60 + e.radius * 5); if (k <= 0.15) return; const size = e.size ?? (e.radius <= 5 ? 'S' : e.radius <= 9 ? 'M' : 'L'), next = (e.chain ?? 0) > 1; h.play(next ? 'beat' : size === 'S' || e.look === 'firework' ? 'pop' : size === 'M' ? 'bang' : 'blast', (next && size !== 'S' && size !== 'M' ? 1.4 : 1) * (0.5 + 0.5 * k)); });
+    ev.on('shot', (e) => { if (mine(e.v)) h.play('shot'); }); ev.on('houseDown', (e) => { const k = 1 - far(e.pos) / 150; if (k > 0.15) h.play('fall', (e.size === 'S' ? 0.65 : e.size === 'M' ? 0.82 : 1) * (0.5 + 0.5 * k)); });
     ev.on('setPieceFired', () => h.play('fire')); ev.on('setPieceLanded', (e) => { const k = 1 - far(e.pos) / 180; if (k > 0.1) h.play('blast', 0.6 + 0.4 * k); });
     ev.on('land', (e) => { if (mine(e.v) && (e.impact > 2.5 || e.airTime > 0.45)) h.play(e.impact > 9 || e.height > 4.5 ? 'landHard' : 'land', 0.7 + Math.min(0.5, e.impact / 16)); });
     ev.on('nearMiss', (e) => { if (mine(e.v)) h.play('near', e.oncoming ? 1.3 : 1); }); ev.on('boostStart', (e) => { if (mine(e.v)) h.play('boost'); });

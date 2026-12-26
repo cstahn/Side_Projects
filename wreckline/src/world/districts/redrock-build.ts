@@ -123,20 +123,16 @@ function diner(b: WorldBuilder, kit: Kit, x: number, z: number): void {
 
 // ================================================================== Last Gasp, the petrol station. In line with the Notch, so you see it from the ring
 export const GASP = { x: 82, z: -641, h: -0.36 } as const;
-const CANOPY = mat(0xc4c0b4, { layer: 35, m: 4, col2: 0x8a857a, gloss: 0.4 }), SOFFIT = mat(0xb0ada4, { layer: 35, m: 4, col2: 0x6f6c65, gloss: 0.35 });
 function petrol(b: WorldBuilder, kit: Kit): void {
   const { x, z, h } = GASP, y = b.groundY(x, z), G = (a: number, c: number): V3 => { const w = { x: x + Math.cos(h) * a + Math.sin(h) * c, z: z - Math.sin(h) * a + Math.cos(h) * c }; return { x: w.x, y: b.groundY(w.x, w.z), z: w.z }; };
   // forecourt slab: drawn just above the land, which stays the thing you drive on
   { const cs: P2[] = ([[-19, 22], [21, 22], [24, -13], [-17, -13]] as const).map(([a, c]) => { const p = G(a, c); return [p.x, p.z] as P2; }); b.chunkAt(x, z); const n = 8; for (let i = 0; i < n; i++) { const L: V3[] = [], R: V3[] = []; for (let k = 0; k <= n; k++) for (const [arr, q] of [[L, i / n], [R, (i + 1) / n]] as const) { const s = k / n, u = q, a: P2 = [(cs[0][0] * (1 - u) + cs[1][0] * u) * (1 - s) + (cs[3][0] * (1 - u) + cs[2][0] * u) * s, (cs[0][1] * (1 - u) + cs[1][1] * u) * (1 - s) + (cs[3][1] * (1 - u) + cs[2][1] * u) * s]; arr.push({ x: a[0], y: b.groundY(a[0], a[1]) + 0.05, z: a[1] }); } b.strip(L, R, FORE); }
     cs.forEach((p, i) => { const q = cs[(i + 1) % 4], m = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 5), l = Array.from({ length: m + 1 }, (_, k) => { const a = p[0] + ((q[0] - p[0]) * k) / m, c = p[1] + ((q[1] - p[1]) * k) / m; return { x: a, y: b.groundY(a, c) + 0.05, z: c }; }), out = (q[0] - p[0]) * (z - p[1]) - (q[1] - p[1]) * (x - p[0]) > 0 ? -1 : 1; verge(b, l, 0.1, out, 40 + i, SWEPT, { out: 1.5, drop: 0.08 }); }); } // sand has blown over its edges
   b.at(x, y, z, h, () => {
-    b.box(0, 5.3, 0, 25, 1.1, 13.6, CANOPY, { top: Look.roof }); b.quad({ x: 12.45, y: 5.3, z: 6.75 }, { x: -12.45, y: 5.3, z: 6.75 }, { x: -12.45, y: 5.3, z: -6.75 }, { x: 12.45, y: 5.3, z: -6.75 }, SOFFIT, 0, 0, 6.2, 3.4); b.box(0, 5.62, 0, 25.12, 0.34, 13.72, CORAL, { skipTop: true }); b.neonBand([[-12.5, 6.8], [12.5, 6.8], [12.5, -6.8], [-12.5, -6.8]], 5.36, Tube.warm, 0.05, 0.07);
-    for (const a of [-8, 8]) for (const c of [-3.6, 3.6]) { b.box(a, -0.4, c, 0.42, 5.8, 0.42, CANOPY, { skipTop: true }); b.solid(a, 2.5, c, 0.275, 2.9, 0.275, 'wall'); b.det(() => b.box(a, 0, c, 0.5, 1, 0.5, GALV, { skipTop: true })); }
-    for (const a of [-9.5, -3.2, 3.2, 9.5]) for (const c of [-3.4, 3.4]) b.quad({ x: a + 0.8, y: 5.27, z: c + 0.35 }, { x: a - 0.8, y: 5.27, z: c + 0.35 }, { x: a - 0.8, y: 5.27, z: c - 0.35 }, { x: a + 0.8, y: 5.27, z: c - 0.35 }, Tube.white); for (const a of [-8, 8]) b.lamp({ x: a, y: 4.6, z: 0, color: 0xfff0dc, intensity: 0.85, radius: 13, halo: 0 });
-    kit.letters('LAST GASP', -5.4, 6.8, 6.9, PI, 2, Tube.amber, { frame: true, thick: 0.15 }); kit.letters('FUEL', 8, 6.8, 6.9, PI, 1.5, Tube.red, { thick: 0.13 }); b.lamp({ x: 0, y: 5, z: 10, color: Neon.amber, intensity: 1.4, radius: 18, halo: 0 });
-    for (const a of [-8, 8]) b.box(a, -0.3, 0, 1.6, 0.46, 9.4, Look.kerb, { bevel: 0.1 });
+    // canopy, columns and pumps are a house that falls (houses-list.ts, kind 'petrol'). What stays is the shop and the big sign on its own legs, which one sees from the ring
+    kit.letters('LAST GASP', -12.6, 6.6, -6, PI, 2, Tube.amber, { frame: true, thick: 0.15 }); kit.letters('FUEL', -12.6, 4.5, -6, PI, 1.5, Tube.red, { thick: 0.13, frame: true }); b.lamp({ x: -11, y: 5, z: -2, color: Neon.amber, intensity: 1.4, radius: 18, halo: 0 });
+    for (const a of [-17, -8.2]) { b.box(a, -0.6, -6.3, 0.34, 9.2, 0.34, GALV); b.solid(a, 2.4, -6.3, 0.2, 3, 0.2, 'wall'); } for (const y of [4.3, 8.3]) b.box(-12.6, y, -6.3, 8.6, 0.16, 0.16, GALV, { bottom: true });
   });
-  for (const a of [-8, 8]) for (const c of [-1.9, 1.9]) { const p = G(a, c); put(b, 'gas_pump', p.x, p.z, h + PI / 2, { y: p.y + 0.16 }); }
   // the shop behind it
   { const s = G(3, -20), sy = s.y - 0.1; b.at(s.x, sy, s.z, h + PI, () => { b.box(0, -0.5, 3, 20, 4.6, 7, TEAL, { solid: 'wall', top: Look.roof, aoBase: 0.5 }); kit.shops([10, -0.62], [-10, -0.62], { h: 3.9, tone: TEAL, neon: 'red', signs: false }); b.box(0, 4.1, -0.4, 20.6, 0.5, 1.2, CREAM, { bottom: true }); kit.letters('FUEL & FRIENDSHIP', 0, 4.9, -0.6, 0, 1.2, Tube.warm, { thick: 0.1, frame: true }); }); }
   towerLight(b, 126, -652);

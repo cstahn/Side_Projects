@@ -3,7 +3,7 @@
  *
  *   const score = createScore(g);   // register after vehicles, so poses are fresh in postPhysics
  *
- * It listens to impact, smash, wreck, explosion, setPieceFired/Landed, scrape, driftEnd, land, playerWrecked/Reset, runStart/End
+ * It listens to impact, smash, wreck, explosion, shot, houseDown, setPieceFired/Landed, scrape, driftEnd, land, playerWrecked/Reset, runStart/End
  * and to the BANK button. It EMITS chainAction, chainBank, chainLost, chainSaved, streak, mayhem and nearMiss.
  * It also notices jumps and drifts of the player's car itself (points tick up while they last). It announces them as
  * jumpStart, land and driftEnd only while nobody else does; src/vehicle/sim.ts sends them for player and rivals.
@@ -22,8 +22,8 @@ import type { ChainView, Game, IScore } from '../core/contracts';
 import { clamp, dot } from '../core/math';
 import { BoostBank } from './boost';
 import { Chain } from './chain';
-import { airName, chainName, counted, driftName, mixedSmash, nearName, propName, spinName, streakLabel, wreckName } from './labels';
-import { BOOST, CHAIN, MAYHEM, MERGE, PAY, STREAK, WATCH, WRECKED } from './tuning';
+import { airName, chainName, counted, driftName, mixedSmash, nearName, propName, shotName, spinName, streakLabel, wallName, wreckName } from './labels';
+import { BOOST, CHAIN, HOUSE, MAYHEM, MERGE, PAY, STREAK, WATCH, WRECKED } from './tuning';
 import { PlayerWatch, type HeldSink } from './watch';
 import { CLAIM, claimOf, claimWord } from './insurance';
 import { Rescue } from './rescue';
@@ -32,12 +32,13 @@ import { CHAIN_EXTRA, DRAFT, DRIFT_BOOST, has, JUMP_PAY, LOOT, SPRINKLE, Sweep }
 /** What happened in this run, for results and lifetime counters. */
 export interface RunStats {
   wrecks: number; rivalWrecks: number; heavies: number; smashes: number; nearMisses: number; bestChain: number; bestStreak: number;
-  banks: number; fumbles: number; lost: number; paybacks: number;
+  banks: number; fumbles: number; lost: number; paybacks: number; /** Houses brought down, cars wrecked by a weapon. */ houses: number; shot: number;
   readonly distance: number; readonly airTime: number; readonly driftTime: number; readonly seconds: number;
 }
 export interface Score extends IScore { readonly run: RunStats }
 
-type GroupId = 'smash' | 'chain' | 'boom' | 'hit' | 'scrap';
+type GroupId = 'smash' | 'chain' | 'boom' | 'hit' | 'scrap' | 'wall' | 'shot';
+/** What the player's weapons are called in an event (HarmKind). */ const TOOLS = new Set<string | undefined>(['rocket', 'ball', 'finale']);
 /** Several small events shown as one action. */
 interface Group { type: string; one: string; many: string; n: number; mixed: boolean; start: number; last: number; told: number; owed: number; serial: number; kind: ActionKind }
 const NOWHERE: V3 = { x: 0, y: 0, z: 0 };
@@ -62,10 +63,11 @@ class ScoreSystem implements Score, HeldSink {
   private tangle: Vehicle[] = [];                          // cars that were part of the crash that wrecked the player
   private sawFlag = false; private staleFlag = false;      // v.wrecked was seen during this wreck / is left over from the last one
   /** Number of the last bang in its chain (world/chain.ts). */ private bangs = 0; private falling = '';                                    // set piece the clock is waiting for
-  private waiting: EventMap['wreck'][] = [];               // wrecks of this step, handled in postPhysics
+  private waiting: (EventMap['wreck'] & { tool: string })[] = [];               // wrecks of this step, handled in postPhysics
+  /** Cars a weapon has just wrecked: when they burn out and blow up, that has been paid. */ private shotDown: { v: Vehicle; t: number }[] = []; private fired = 'rocket';
   private lastTag = -9; private booked = false;
   /** Sends a car when the offer to save the multiplier would be an empty one. */ private rescue: Rescue; /** A car that can save it is there, or on its way: only then the screen makes the offer. */ offered = false;
-  /** TOTAL LOSS: what the claim will be made for (at the last hit), what was paid for already. */ private claim: { speed: number; air: boolean } | null = null; private paidFor = { cars: 0, rivals: 0, heavies: 0, things: 0 };
+  /** TOTAL LOSS: what the claim will be made for (at the last hit), what was paid for already. */ private claim: { speed: number; air: boolean } | null = null; private paidFor = { cars: 0, rivals: 0, heavies: 0, things: 0, shot: 0 };
   private sweep = new Sweep(); /** Wrecks since the last dropped item. */ private cones = 0;
 
   constructor(private g: Game) {
@@ -73,15 +75,16 @@ class ScoreSystem implements Score, HeldSink {
     this.watch = new PlayerWatch(g, this); this.rescue = new Rescue(g);
     const w = this.watch.stats;
     this.run = {
-      wrecks: 0, rivalWrecks: 0, heavies: 0, smashes: 0, nearMisses: 0, bestChain: 0, bestStreak: 0, banks: 0, fumbles: 0, lost: 0, paybacks: 0,
+      wrecks: 0, rivalWrecks: 0, heavies: 0, smashes: 0, nearMisses: 0, bestChain: 0, bestStreak: 0, banks: 0, fumbles: 0, lost: 0, paybacks: 0, houses: 0, shot: 0,
       get distance() { return w.distance; }, get airTime() { return w.airTime; }, get driftTime() { return w.driftTime; }, get seconds() { return w.seconds; },
     };
     const grp = (): Group => ({ type: '', one: '', many: '', n: 0, mixed: false, start: -99, last: -99, told: -99, owed: 0, serial: -1, kind: 'smash' });
-    this.groups = { smash: grp(), chain: grp(), boom: grp(), hit: grp(), scrap: grp() };
+    this.groups = { smash: grp(), chain: grp(), boom: grp(), hit: grp(), scrap: grp(), wall: grp(), shot: grp() };
     const on = <K extends keyof EventMap>(k: K, f: (e: EventMap[K]) => void) => g.events.on(k, (e) => { if (g.playing && !this.shut) f.call(this, e); });
     on('impact', this.onImpact); on('smash', this.onSmash); on('wreck', this.noteWreck); on('explosion', this.onExplosion);
     on('chainBang', (e) => { if (e.by !== PLAYER) return; g.ui?.callout?.(`CHAIN x${e.n}`, '', 'hot'); g.audio?.play?.('chain_up', { rate: 0.84 * 2 ** (Math.min(12, e.n - 3) / 12) }); }); // one after the other goes up (world/chain.ts): half a tone higher each time
-    on('setPieceFired', this.onFired); on('setPieceLanded', this.onLanded);
+    on('setPieceFired', this.onFired); on('setPieceLanded', this.onLanded); on('houseDown', this.onHouse);
+    on('shot', (e) => { if (e.v !== this.car) return; this.fired = e.id === 'rockets' ? 'rocket' : e.id; if (e.id === 'ball') { this.flushGroup('shot'); this.groups.shot.serial = -1; } }); // every ball is a frame of its own
     on('jumpStart', (e) => { if (e.v === this.car && !this.watch.mine) this.watch.foreign.air = true; });
     on('nearMiss', this.onNearMiss); on('driftEnd', this.onDriftEnd); on('land', this.onLand);
     on('scrape', (e) => { if (e.v === this.car) this.watch.scraped(); });
@@ -133,13 +136,13 @@ class ScoreSystem implements Score, HeldSink {
   /** The mode asks how long a wreck is shown: a moment longer while the car that can save the multiplier is still coming. */ get saving(): boolean { return this.c.atRisk && this.rescue.coming; }
   /** The insurance pays, once per wreck, and the next chain climbs faster for a while. */
   private insure(v: Vehicle): void {
-    const q = this.claim; this.claim = null; if (!q || !this.rush) return; const r = this.run, p = this.paidFor, l = { cars: r.wrecks - p.cars, rivals: r.rivalWrecks - p.rivals, heavies: r.heavies - p.heavies, things: r.smashes - p.things }; p.cars = r.wrecks; p.rivals = r.rivalWrecks; p.heavies = r.heavies; p.things = r.smashes;
-    const sum = claimOf(q.speed, v, l, q.air || this.streak.count >= 3); this.c.quick = CLAIM.quick; this.c.climb = CLAIM.climb; if (sum < 500) return; this.total += sum; this.g.events.emit('insured', { sum, word: claimWord(sum), cars: l.cars, speed: q.speed });
+    const q = this.claim; this.claim = null; if (!q || !this.rush) return; const r = this.run, p = this.paidFor, l = { cars: r.wrecks - p.cars, rivals: r.rivalWrecks - p.rivals, heavies: r.heavies - p.heavies, things: r.smashes - p.things }, cars = l.cars; l.cars -= Math.floor((r.shot - p.shot) * PAY.weapon); /* the insurance as well: a car that was shot counts half */ p.shot = r.shot; p.cars = r.wrecks; p.rivals = r.rivalWrecks; p.heavies = r.heavies; p.things = r.smashes;
+    const sum = claimOf(q.speed, v, l, q.air || this.streak.count >= 3); this.c.quick = CLAIM.quick; this.c.climb = CLAIM.climb; if (sum < 500) return; this.total += sum; this.g.events.emit('insured', { sum, word: claimWord(sum), cars, speed: q.speed });
   }
 
   // ---------------------------------------------------------------- hooks
   reset(): void {
-    this.book(); this.claim = null; this.offered = false; this.rescue.clear(); this.c.quick = 0; Object.assign(this.paidFor, { cars: 0, rivals: 0, heavies: 0, things: 0 });
+    this.book(); this.claim = null; this.offered = false; this.rescue.clear(); this.c.quick = 0; Object.assign(this.paidFor, { cars: 0, rivals: 0, heavies: 0, things: 0, shot: 0 });
     this.c.clear(); this.total = 0; this.streak.count = this.streak.timer = 0;
     this.sweep.reset(); this.cones = 0;
     this.cells = MAYHEM.start; this.clock = 0; this.watch.reset(); this.open = {};
@@ -147,8 +150,8 @@ class ScoreSystem implements Score, HeldSink {
     this.down = this.sawFlag = this.staleFlag = false; this.downT = 0; this.booked = false; this.falling = ''; this.lastTag = -9;
     for (const k in this.groups) { const G = this.groups[k as GroupId]; G.serial = -1; G.owed = 0; G.last = G.start = G.told = -99; }
     const r = this.run;
-    r.wrecks = r.rivalWrecks = r.heavies = r.smashes = r.nearMisses = r.bestChain = r.bestStreak = r.banks = r.fumbles = r.lost = r.paybacks = 0;
-    this.heldOwed.points = 0; this.heldOwed.told = -99; this.waiting.length = 0; this.fresh = true;
+    r.wrecks = r.rivalWrecks = r.heavies = r.smashes = r.nearMisses = r.bestChain = r.bestStreak = r.banks = r.fumbles = r.lost = r.paybacks = r.houses = r.shot = 0;
+    this.heldOwed.points = 0; this.heldOwed.told = -99; this.waiting.length = this.shotDown.length = 0; this.fresh = true;
     const v = this.g.vehicles?.player; if (v) this.bar.begin(v);
   }
 
@@ -211,7 +214,7 @@ class ScoreSystem implements Score, HeldSink {
     if (this.clock - G.told >= MERGE.emitEvery) this.flushGroup(id);
   }
   private groupName(id: GroupId): string {
-    const G = this.groups[id];
+    const G = this.groups[id]; if (id === 'wall') return wallName(G.n); if (id === 'shot') return shotName(G.type, G.n);
     if (id === 'boom' && this.bangs >= 3) return `CHAIN x${this.bangs}`;
     if (id === 'chain') return chainName(G.n);
     if (id === 'smash' && G.mixed) return mixedSmash(G.n);
@@ -292,9 +295,10 @@ class ScoreSystem implements Score, HeldSink {
   private onSmash(e: EventMap['smash']): void {
     if (e.instigator !== PLAYER) return;
     this.run.smashes++;
-    const v = this.car, mine = this.near(e.pos), p = e.value * PAY.smash * this.force(e.force), name = propName(e.type);
+    const v = this.car, mine = this.near(e.pos), p = e.value * PAY.smash * this.force(e.force) * (this.tool ? PAY.weapon : 1), name = propName(e.type);
     if (v) this.bar.give(v, Math.min(BOOST.smashMax, (this.g.props?.defs?.[e.type]?.boost ?? e.value * BOOST.smashFallback) * BOOST.smash) * (mine ? 1 : BOOST.smashKnockOn));
-    if (!mine) this.merge('chain', 'chainreaction', e.type, '', '', p, e.pos);
+    if (e.type === 'house_wall') this.merge('wall', mine ? 'smash' : 'chainreaction', 'wall', '', '', p, e.pos);
+    else if (!mine) this.merge('chain', 'chainreaction', e.type, '', '', p, e.pos);
     else if (/billboard/i.test(e.type)) this.action('billboard', name[0], p, { pos: e.pos });
     else if (e.big) this.action('smash', name[0], p, { pos: e.pos });
     else this.merge('smash', 'smash', e.type, name[0], name[1], p, e.pos);
@@ -334,14 +338,15 @@ class ScoreSystem implements Score, HeldSink {
 
   /** The car sim reports the wreck before the hit that caused it. Wrecks therefore wait for the end of the step: first SHUNT, then the wreck. */
   private noteWreck(e: EventMap['wreck']): void {
-    if (e.victim === this.car || e.victim.id === PLAYER) this.wrecked(e.by); else this.waiting.push(e);
+    if (e.victim === this.car || e.victim.id === PLAYER) this.wrecked(e.by); else this.waiting.push({ ...e, tool: e.cause === 'weapon' ? this.tool || this.fired : '' });
   }
   private settleWrecks(): void {
     if (!this.waiting.length) return;
     for (let i = 0; i < this.waiting.length; i++) this.onWreck(this.waiting[i]);
     this.waiting.length = 0;
   }
-  private onWreck(e: EventMap['wreck']): void {
+  /** The weapon of the player that does harm in this very moment, '' = none (world/harm.ts). */ private get tool(): string { const t = (this.g.harm as { tool?: string } | undefined)?.tool; return TOOLS.has(t) ? t! : ''; }
+  private onWreck(e: EventMap['wreck'] & { tool: string }): void {
     const v = e.victim, me = this.car;
     if (e.by !== PLAYER) { const r = this.g.rivals?.list.find((x) => x.id === e.by); if (r) this.bar.give(r.vehicle, BOOST.rivalWreck); return; }
     const rival = v.kind === 'rival', f = this.force(e.force), run = this.run, s = this.streak;
@@ -350,6 +355,7 @@ class ScoreSystem implements Score, HeldSink {
     run.wrecks++; if (rival) run.rivalWrecks++; if (v.heavy) run.heavies++;
     s.count++; s.timer = STREAK.window; run.bestStreak = Math.max(run.bestStreak, s.count);
     let points = v.def.value * PAY.wreck * f * STREAK.pay[Math.min(s.count, STREAK.pay.length) - 1] * (mine ? 1 : PAY.wreckKnockOn);
+    if (e.tool) { this.shot(e, v.def.value * PAY.wreck * PAY.weaponForce * PAY.weapon * STREAK.pay[Math.min(s.count, STREAK.pay.length) - 1]); return; }
     const long = mine && has(me, 'longvehicle'); if (long) points = this.sweep.pay(this.clock, points);
     if (me && rival && has(me, 'repossessed')) this.loot(me, v); if (me && has(me, 'sprinkles') && ++this.cones % SPRINKLE === 0) (this.g.powerups as { drop?(v: Vehicle): void } | undefined)?.drop?.(me);
 
@@ -369,6 +375,14 @@ class ScoreSystem implements Score, HeldSink {
     }
     this.g.events.emit('streak', { count: s.count, label: streakLabel(s.count) });
   }
+  /** A weapon has wrecked it: half of everything a ram brings. */
+  private shot(e: EventMap['wreck'] & { tool: string }, points: number): void {
+    const v = e.victim, me = this.car, k = PAY.weapon, rival = v.kind === 'rival', s = this.streak.count, D = this.shotDown; this.run.shot++; D.push({ v, t: this.clock }); if (D.length > 24) D.shift(); if (rival && me && has(me, 'repossessed')) this.loot(me, v);
+    const who = rival ? this.g.rivals?.list.find((r) => r.vehicle === v)?.name : undefined; if (v.heavy || who) this.action('weapon', v.heavy ? 'HEAVY DUTY' : `${who} wrecked`, points, { pos: e.pos, mult: v.heavy ? CHAIN.heavyMult * k : 0 });
+    else { this.merge('shot', 'weapon', e.tool, '', '', points, e.pos); const n = this.groups.shot.n; if (e.tool === 'ball' && (n === 3 || n === 6)) this.g.ui?.callout?.(shotName('ball', n), `${n} cars, one ball`, 'hot'); }
+    if (me) { this.bar.stretch(me, k * (v.heavy ? BOOST.stretchHeavy : rival ? BOOST.stretchRival : BOOST.stretchTraffic)); this.bar.give(me, k * (v.heavy ? BOOST.wreckHeavy : rival ? BOOST.wreckRival : BOOST.wreck)); }
+    this.g.events.emit('streak', { count: s, label: streakLabel(s) });
+  }
   /** REPOSSESSED: the wrecked rival's boost and item change hands. Whoever has no item gives whatever is in the glove box. */
   private loot(me: Vehicle, from: Vehicle): void {
     const g = this.g, P = g.powerups as (Game['powerups'] & { cancel?(v: Vehicle): void }) | undefined, item = P?.held(from); me.boost = Math.min(me.boostMax, me.boost + Math.max(LOOT, from.boost)); from.boost = 0; let got = '';
@@ -376,8 +390,14 @@ class ScoreSystem implements Score, HeldSink {
     g.events.emit('toast', { text: 'REPOSSESSED', sub: got ? `Turbo and ${got}` : 'Turbo. The rest was worthless', tone: 'good' });
   }
   private onExplosion(e: EventMap['explosion']): void {
-    if (e.instigator !== PLAYER) return; this.bangs = e.chain ?? 0; // the third one of a chain and those after it are called by their number, and paid like any other: a long chain is one trick, not ten
+    if (e.instigator !== PLAYER || TOOLS.has(e.kind)) return; /* the car it hits is what pays */ this.bangs = e.chain ?? 0; // the third one of a chain and those after it are called by their number, and paid like any other: a long chain is one trick, not ten
+    if (e.kind === 'car' || e.kind === 'tanker') for (const q of this.shotDown) if (q.v.wrecked && this.clock - q.t < 9 && Math.hypot(q.v.pos.x - e.pos.x, q.v.pos.z - e.pos.z) < 3.5) return; // shot and paid already
     this.merge('boom', 'chainreaction', 'boom', 'KABOOM', 'KABOOM', Math.min(PAY.boomMax, PAY.boom + PAY.boomPerMetre * Math.max(0, e.radius)), e.pos);
+  }
+  /** A house is down: a trick of its own, once per house. Half when a weapon did it. */
+  private onHouse(e: EventMap['houseDown']): void {
+    if (e.by !== PLAYER) return; const H = HOUSE[e.size], k = this.tool ? PAY.weapon : 1; this.run.houses++;
+    this.action('demolition', H.say, H.pay * k, { pos: { x: e.pos.x, y: e.pos.y + 3, z: e.pos.z } }); if (this.car) this.bar.give(this.car, H.boost * k); if (this.g.modes?.view?.mode !== 'pileup') this.g.ui?.callout?.(H.say, e.name, 'hot');
   }
   private onFired(e: EventMap['setPieceFired']): void {
     if (e.by !== PLAYER) return;

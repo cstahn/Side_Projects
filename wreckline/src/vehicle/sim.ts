@@ -400,7 +400,7 @@ function tryDrift(v: Car, inp: DriveInput, st: number, vF: number, n4: number, s
   v.spinTurn = false;
   // Brake and full lock at walking pace: the car turns round on the spot. The quick way back in a street.
   if (inp.brake < 0.1 || Math.abs(inp.steer) < 0.3) v.pivotT = 0;
-  if (v.kind === 'player' && inp.brake > 0.5 && Math.abs(st) > 0.55 && !inp.drift && vF < 11 && vF > -1.2 && (vF > 2 || v.pivotT > 0) && v.pivotT < 1.5 && v.stun < 0.2 && n4 >= 3) { v.pivotT += 1 / 60; v.spinTurn = true; return; }
+  if (v.kind === 'player' && inp.brake > 0.5 && Math.abs(st) > 0.55 && !inp.drift && vF < 11 && vF > -1.2 && (vF > 2 || v.pivotT > 0 || (v.hand > 0 && v.halt > 0)) && v.pivotT < 1.5 && v.stun < 0.2 && n4 >= (v.hand > 0 ? 2 : 3)) { /* by hand also with a wheel in the air, and in the moment the car stands: a soft taxi that dives on its nose missed it, and took 5.8 s instead of 2 */ v.pivotT += 1 / 60; v.spinTurn = true; return; }
   if (!(button || tap || (inp.drift && vF < 14)) || Math.abs(inp.steer) < 0.28 || v.stun > 0.2 || v.kind === 'traffic') return;
   if (vF < 14) { v.spinTurn = inp.drift && vF > 3; return; }
   if (n4 < 3 || st * inp.steer < 0) return;
@@ -423,7 +423,9 @@ function alongWall(v: Car, want: number, fx: number, fy: number, fz: number, n: 
   const cr = (fz * wn.x - fx * wn.z) * n.y;                                          // up . (f x wallN)
   let side = Math.sign(cr) || 1;                                                    // turn toward the wall normal
   if (into > 0.93) side = v.wallSide || (v.wallSide = Math.abs(v.input.steer) > 0.2 ? -Math.sign(v.input.steer) : side); else v.wallSide = side;
-  const push = side * Math.min(av > 14 ? 3.4 : 1.9, 0.12 + Math.max(0, into) * (av > 14 ? 8 : 2.2));
+  // A wall that is met at an angle turns the nose along it, as any wall does. By hand a car that stands square to one stays as it stands until the thumb says which way: it does not drive off along the house by itself.
+  const own = v.hand > 0 ? 1 - clamp01((into - 0.6) / 0.2) * (1 - clamp01((Math.abs(v.input.steer) - 0.05) / 0.12)) : 1;
+  const push = side * own * Math.min(av > 14 ? 3.4 : 1.9, 0.12 + Math.max(0, into) * (av > 14 ? 8 : 2.2));
   return want * side > 0 ? side * Math.max(Math.abs(want), Math.abs(push)) : push + want * 0.15;
 }
 

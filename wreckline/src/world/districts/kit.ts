@@ -15,6 +15,7 @@ import { advertFor, advertsOf, showAdvert } from './adverts';
 import { GAP, LETTER, PAINTED } from './glasshouse-letters';
 import { corners, ledges, roofscape } from './roofscape';
 import { GAS, inside, LED, pipe, rimOf, SODIUM, type Gas } from './neon';
+import { BALCONY, hangAwning } from '../propdefs-fronts';
 import { Led, Look, Neon, Pics, Screen, Shops, Skin, Storey, Tube, type AtlasRect, type SkinId, type TubeId } from './looks';
 
 const BAY: Record<SkinId, number> = { office: 3, ribbon: 6, glass: 1.5, fins: 1.5, flats: 3.5, deco: 3, warehouse: 3 };
@@ -124,10 +125,9 @@ export class Kit {
       this.face(a, c, 0, (X) => {
         if (stone) { const every = n % 2 === 0 ? 2 : n % 3 === 0 ? 3 : n, m = withMat(trim, { col: lighten(col, 0.03) }); b.whole(() => { for (let k = 0; k <= n; k += every) this.rib(X - k * w + (k === 0 ? -0.28 : k === n ? 0.28 : 0), sk === 'deco' ? 0.62 : 0.5, 0.24, y0, y1, m); }); }
         else if (sk === 'glass' || sk === 'fins') { const deep = sk === 'glass' ? 0.15 : 0.3, m = mat(col2, { gloss: 0.55 }); b.whole(() => { for (let k = 1; k < n; k++) { const x = X - k * w; b.wall(x + 0.035, 0, x, -deep, y0, top, m); b.wall(x, -deep, x - 0.035, 0, y0, top, m); } }); }
-        else if (sk === 'flats' && y0 < 9) { // balconies on the first floors: a slab and a rail
-          const m = mat(0x8f8b84, { layer: 3, m: 4, col2: 0x5d5a55 }), glass = seedOf(this.b.world(p[0][0], 0, p[0][1])) % 2 === 0, rail = glass ? mat(0x4a5452, { kind: 3, gloss: 1 }) : withMat(Look.chain, { col: 0x5c6062 }), e = 1.3, d = 0.95; for (let k = 0; k < n; k++) if ((k + i) % 2 === 0) for (let j = 0; j < 2 && y0 + j * 3 + 1 < y1; j++) {
-            const x = X - (k + 0.5) * w, y = y0 + j * 3 + 0.05; b.wall(x + e, -d, x - e, -d, y - 0.14, y, m); b.quad({ x: x - e, y: y - 0.14, z: -d }, { x: x + e, y: y - 0.14, z: -d }, { x: x + e, y: y - 0.14, z: 0 }, { x: x - e, y: y - 0.14, z: 0 }, m, 0, 0, 1, 0.3, 0.6, 0.4); b.sign(x + e, -d, x - e, -d, y - 0.02, y + 1, rail, [0, RAIL[1], (e * 2) / 8, RAIL[3]]); if (glass) b.wall(x + e, -d - 0.02, x - e, -d - 0.02, y + 0.98, y + 1.05, RAILTOP);
-            for (const [q, a, c] of [[x + e, 0, -d], [x - e, -d, 0]] as const) b.sign(q, a, q, c, y - 0.02, y + 1, rail, [0, RAIL[1], d / 8, RAIL[3]]);
+        else if (sk === 'flats' && y0 < 9) { // balconies on the first floors (propdefs-fronts.ts)
+          const glass = seedOf(this.b.world(p[0][0], 0, p[0][1])) % 2 === 0; for (let k = 0; k < n; k++) if ((k + i) % 2 === 0) for (let j = 0; j < 2 && y0 + j * 3 + 1 < y1; j++) {
+            b.hang(glass ? 'balcony_g' : 'balcony', X - (k + 0.5) * w, y0 + j * 3 + 0.05 - BALCONY.slab, -BALCONY.d / 2); // props that can come off
           }
         }
       });
@@ -254,7 +254,7 @@ export class Kit {
         b.sign(l, z, q, z, 0.16, h - 0.1, Shops.mat(s, tone.col, col2)); b.pane(l - 0.33, q + 0.33, 2.95, s, col2); b.lamp({ x: mid, y: 2.4, z: -1.8, color: mixCol(col2, 0xffb468, 0.6), intensity: 0.65, radius: 8.5 });
         // half of them hide the painted name behind a lit sign, so no two streets read the same
         const k = r.next(); if (k < 0.5) { const wide = r.chance(0.5), pic = this.pick(wide ? Pics.wide : Pics.half), sh = 1.0, sw = sh * (wide ? 4 : 2); const e = (w - 0.7 - sw) / 2; b.box(mid + sw / 2 + e / 2, 2.98, -0.02, e, 1.14, 0.3, Look.frame, { bottom: true, skipBack: true }); b.box(mid - sw / 2 - e / 2, 2.98, -0.02, e, 1.14, 0.3, Look.frame, { bottom: true, skipBack: true }); this.lightbox(mid + sw / 2, mid - sw / 2, 3.05, 3.05 + sh, -0.17, 0.13, 0.07, Look.frame); b.sign(mid + sw / 2, -0.17, mid - sw / 2, -0.17, 3.05, 3.05 + sh, Screen.sign, pic); }
-        b.det(() => { if (r.chance(0.42)) this.awning(l - 0.4, q + 0.4, 2.98, 1.35, col2); else r.chance(0.4); });
+        b.det(() => { if (r.chance(0.42)) this.awning(l - 0.4, q + 0.4, 2.98, col2); else r.chance(0.4); });
         if (o.signs !== false && r.chance(0.36)) this.blade(l, 4.9, -0.2, r.range(2.8, 4.2), hue);
       }
       if (!o.neon) this.pick(r.chance(0.5) ? WARM : HOT); b.wall(X, -0.14, -X, -0.14, h - 0.14, h, Look.frame);
@@ -271,13 +271,8 @@ export class Kit {
       b.lamp({ x: 0, y: 3.4, z: -1.6, color: Led.warm, intensity: 1.2, radius: 10 }); for (const s of [1, -1]) b.lamp({ x: s * L * 0.32, y: 3, z: -3.2, color: GAS[gasFor(neon)].lamp, intensity: 1.5, radius: 12 });
     });
   }
-  /** Canvas awning in one colour, now and then with fine stripes, and a short straight valance. Local frame of shops(). */
-  awning(x0: number, x1: number, y: number, out: number, col: number, striped = false): void {
-    const b = this.b, A = canvas(col), B = mat(0xd8d2c2, { kind: 14, gloss: 0.06, layer: 32, m: 1 }), n = striped ? Math.max(5, Math.round((x0 - x1) / 0.42) | 1) : 1, w = (x0 - x1) / n, drop = out * 0.5;
-    for (let i = 0; i < n; i++) { const l = x0 - i * w, r = l - w; b.quad({ x: l, y: y - drop, z: -out }, { x: r, y: y - drop, z: -out }, { x: r, y, z: -0.16 }, { x: l, y, z: -0.16 }, i % 2 ? B : A, 0, 0, w, 1.4, 0.9, 1); }
-    b.wall(x0, -out, x1, -out, y - drop - 0.2, y - drop, A); b.quad({ x: x1, y: y - drop - 0.02, z: -out }, { x: x0, y: y - drop - 0.02, z: -out }, { x: x0, y: y - 0.02, z: -0.16 }, { x: x1, y: y - 0.02, z: -0.16 }, withMat(A, { col: darken(col, 0.25) }), 0, 0, 2, 1, 0.5, 0.4);
-    for (const s of [0, 1]) { const x = s ? x1 : x0, p = { x, y: y - drop, z: -out }, q = { x, y: y - drop, z: -0.16 }, t = { x, y, z: -0.16 }; s ? b.quad(p, q, t, t, A) : b.quad(q, p, t, t, A); }
-  }
+  /** Canvas awning in one colour with a short straight hem: a prop that can come off (propdefs-fronts.ts). y = its upper edge at the wall. Local frame of shops(). */
+  awning(x0: number, x1: number, y: number, col: number): void { hangAwning(this.b, x0, x1, y, -0.16, col); }
   /** Sign that sticks out from the wall on two thin arms, readable from both ways along the street. Local frame, front = -Z. */
   blade(x: number, y: number, z: number, h: number, hue: TubeId): void {
     const b = this.b, s = this.pick(Pics.blades), w = h * 0.5, zc = z - w / 2 - 0.35; void hue;
@@ -411,10 +406,10 @@ const BLADE: readonly Gas[] = ['red', 'teal', 'violet', 'magenta', 'amber'];
 export const gasFor = (t: TubeId): Gas => (t === 'cyan' || t === 'blue' ? 'teal' : t === 'magenta' || t === 'pink' ? 'magenta' : t === 'violet' ? 'violet' : t === 'red' ? 'red' : t === 'green' || t === 'lime' ? 'green' : 'amber');
 /** Colours of spray cans that fade. */
 const SPRAY = [0x3b4a56, 0x6a3a34, 0x46503c, 0x5a5650, 0x2f3338], PAPER = mat(0xd8402a, { kind: 7, glow: 0.28 }), BULB = mat(Led.warm, { kind: 7, glow: 0.62 });
-const RAIL = [0, 0.001953, 1, 0.123047] as const, LEDLINE = mat(Led.neutral, { kind: 7, glow: 0.35 }), TANK = mat(0x7a6048, { us: 2, vs: 2, layer: 16, col2: 0x5a4636, gloss: 0.08 }), TANKTOP = mat(0x5c5e5e, { gloss: 0.25 });
+const LEDLINE = mat(Led.neutral, { kind: 7, glow: 0.35 }), TANK = mat(0x7a6048, { us: 2, vs: 2, layer: 16, col2: 0x5a4636, gloss: 0.08 }), TANKTOP = mat(0x5c5e5e, { gloss: 0.25 });
 /** Dark ribbed sheet in front of machines. */
 export const LOUVRE = mat(0x34383a, { us: 1.6, vs: 1.6, layer: 11, col2: 0x1f2223, gloss: 0.3 });
-const RAILTOP = mat(0x8e9294, { gloss: 0.5 }), seedOf = (p: V3): number => Math.abs(Math.round(p.x * 13) + Math.round(p.z * 7));
+const seedOf = (p: V3): number => Math.abs(Math.round(p.x * 13) + Math.round(p.z * 7));
 const x0 = (X: number, w: number, t: number): number => X - (t + 0.5) * w;
 const edgeLen = (p: P2[], i: number) => Math.hypot(p[(i + 1) % p.length][0] - p[i][0], p[(i + 1) % p.length][1] - p[i][1]);
 const centre = (p: P2[]): P2 => [p.reduce((s, q) => s + q[0], 0) / p.length, p.reduce((s, q) => s + q[1], 0) / p.length];

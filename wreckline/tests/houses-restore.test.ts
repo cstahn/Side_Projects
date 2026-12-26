@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { build, yard, type Yard } from './houses-kit';
 import { HOUSE_KINDS } from '../src/world/houses-kinds';
-import { LOTS } from '../src/world/houses-list';
+import { HOUSES as LOTS } from '../src/world/houses-list';
 import { RULES } from '../src/world/houses';
 
 /** Everything that says how the city stands: states, colliders that are switched on, stages. */

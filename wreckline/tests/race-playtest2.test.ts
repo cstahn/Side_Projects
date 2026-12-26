@@ -24,7 +24,7 @@ test('the thumb driver: automatic gas lifts for sharp corners, so Glass Half Emp
 }, SLOW);
 
 test('RA1 rivals let go of the boost in front of corners and keep the rest', async () => {
-  const r = await rig(4); r.bot('racer'); go(r); let stops = 0, saved = 0, burns = 0, on_ = 0; const was = new Map<number, boolean>(); r.until(() => { for (const q of r.rivals.list) { const c = q.vehicle as Car, on = c.shotT > 0; if (on) on_++; if (on && !was.get(c.id)) burns++; if (!on && was.get(c.id)) { stops++; if (c.boost > 0.05) saved++; } was.set(c.id, on); } return r.modes.view.phase !== 'play'; }, 40);
+  const r = await rig(4); r.g.save.d.form = 0.3; /* street racers, as this was measured: the easy field of a new player burns in shorter bursts */ r.bot('racer'); go(r); let stops = 0, saved = 0, burns = 0, on_ = 0; const was = new Map<number, boolean>(); r.until(() => { for (const q of r.rivals.list) { const c = q.vehicle as Car, on = c.shotT > 0; if (on) on_++; if (on && !was.get(c.id)) burns++; if (!on && was.get(c.id)) { stops++; if (c.boost > 0.05) saved++; } was.set(c.id, on); } return r.modes.view.phase !== 'play'; }, 40);
   console.log(`RA1 ${burns} burns by five rivals in 40 s, ${saved} of ${stops} ended with something left in the bar, ${(on_ / 60 / burns).toFixed(1)} s each`); expect(on_ / 60 / burns).toBeGreaterThan(0.35); expect(burns).toBeLessThan(65); expect(burns).toBeGreaterThan(5); expect(saved).toBeGreaterThan(stops * 0.3);
 }, SLOW);
 

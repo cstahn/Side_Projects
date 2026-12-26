@@ -27,16 +27,16 @@ export function place(p: V3, ear: Ear, near: number, far: number, out: Placed): 
  */
 export class Roof {
   /** Loudness of the loudest recent sound, 1 = a full crash beside the car. */ level = 0;
-  private hold = 0; private worn = 0; /** dB taken off the engine, wind and traffic. */ bed = 0; /** dB taken off the music. */ music = 0;
+  private hold = 0; private worn = 0; /** 0..1: a chain of bangs is under way and the street holds its breath (wiring.ts). It fades within two seconds. */ hush = 0; /** dB taken off the engine, wind and traffic. */ bed = 0; /** dB taken off the music. */ music = 0;
   push(loud: number, hold: number): void { if (loud >= this.level * 0.9) { this.level = Math.max(this.level, loud); this.hold = Math.max(this.hold, hold); } }
   update(dt: number): void {
     if (this.hold > 0) this.hold -= dt; else this.level *= Math.pow(10, (-24 * dt) / 20);
     const over = this.level > 0.2 ? 20 * Math.log10(this.level / 0.3) : 0, k = 1 - 0.5 * this.worn; // a long pile-up may not switch the car and the music off for good
-    this.bed = clamp(over * 1.15, 0, 14) * k; this.music = clamp(over * 0.8, 0, 10) * k; this.worn = clamp01(this.worn + (this.bed > 3 ? dt / 2.5 : -dt / 1.2));
+    this.bed = Math.min(14, clamp(over * 1.15, 0, 14) * k + 5 * this.hush); this.music = Math.min(10, clamp(over * 0.8, 0, 10) * k + 4 * this.hush); this.hush = Math.max(0, this.hush - dt * 0.55); this.worn = clamp01(this.worn + (over * 1.15 * k > 3 ? dt / 2.5 : -dt / 1.2));
   }
   /** Factor for another sound of this loudness: 1 when it is near the roof, less the further it lies below. */
   under(loud: number): number { if (this.level < 0.25 || loud <= 0) return 1; const gap = 20 * Math.log10(this.level / loud) - 9; return gap <= 0 ? 1 : Math.pow(10, -Math.min(14, gap * 0.7) / 20); }
-  reset(): void { this.level = this.hold = this.worn = this.bed = this.music = 0; }
+  reset(): void { this.level = this.hold = this.hush = this.worn = this.bed = this.music = 0; }
 }
 
 interface Strip {
@@ -125,7 +125,7 @@ export class Voices {
     if (def.climb) { const c = this.climbs.get(r.key) ?? { n: 0, t: -9 }; c.n = now - c.t < 0.42 ? Math.min(def.climb, c.n + 1) : Math.max(0, c.n - Math.floor((now - c.t) * 5)); c.t = now; this.climbs.set(r.key, c); rate *= scale(c.n); }
     if (def.jit) rate *= 1 + (Math.random() * 2 - 1) * def.jit;
     this.start(strip, r.key, def, cut, pos, vol, rate * (def.rate ?? 1), loud, now + delay + (def.late && P.dist > 60 ? (P.dist - 60) / 620 : 0), P, clamp(tone, 0.05, 1));
-    if (!def.ui && loud > 0.7) for (const s of this.strips) if (s !== strip && s.src && !s.ui && !s.def!.loop && now - s.born > 0.35) s.fade = Math.max(0.12, s.fade * (loud > 1.1 ? 0.45 : 0.7)); // a new bang stands on the ashes of the last one, not on top of its tail
+    if (!def.ui && loud > 0.7) for (const s of this.strips) if (s !== strip && s.src && !s.ui && !s.def!.loop && now - s.born > 0.3) s.fade = Math.max(0.12, s.fade * (loud > 1.1 ? 0.45 : 0.7)); // a new bang stands on the ashes of the last one, not on top of its tail
     if (!def.ui && delay < 0.1) this.roof.push(loud, (def.hold ?? 0.06) / Math.max(0.4, this.warp));
     if (def.duck) this.onDuck(def.duck[0] * clamp01(loud * 1.3), def.duck[1]);
     return true;
@@ -174,7 +174,7 @@ export class Voices {
       this.level(s, now); if (s.pan && Math.abs(P.pan - s.p) > 0.015) { s.p = P.pan; s.pan.pan.setTargetAtTime(P.pan, now, 0.05); } const c = muffle(P.cut, s.tone); if (s.filt && Math.abs(c - s.c) > s.c * 0.03) { s.c = c; s.filt.frequency.setTargetAtTime(c, now, 0.06); }
     }
   }
-  private level(s: Strip, now: number): void { const g = s.loud * s.fade * this.roof.under(s.loud); if (Math.abs(g - s.g) > 0.004 + s.g * 0.02) { s.g = g; s.gain.gain.setTargetAtTime(g, now, 0.05); } }
+  private level(s: Strip, now: number): void { const g = s.loud * s.fade * (s.def!.tight && now > s.born + s.def!.tight ? 0.36 : 1) * this.roof.under(s.loud); if (Math.abs(g - s.g) > 0.004 + s.g * 0.02) { s.g = g; s.gain.gain.setTargetAtTime(g, now, 0.05); } }
   setWarp(w: number): void {
     if (Math.abs(w - this.warp) < 0.01) return; this.warp = w; const now = this.ctx.currentTime;
     for (const s of this.strips) if (s.src && !s.ui) s.src.playbackRate.setTargetAtTime(s.rate * w, now, 0.04);

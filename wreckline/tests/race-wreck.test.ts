@@ -33,3 +33,8 @@ test('a wreck puts the car back where it happened: middle under 40 m, 95 % under
   console.log([line('ALL', all), ...[...new Set(KINDS), 'sea' as Kind].map((x) => line(x, all.filter((q) => q.kind === x))), `finding the place takes ${ms.toFixed(1)} ms at most`].join('\n')); expect(all.length).toBeGreaterThanOrEqual(N * 0.9);
   expect(pick(M, 0.5)).toBeLessThan(40); expect(pick(M, 0.95)).toBeLessThan(90); expect(Math.max(...M)).toBeLessThan(150); expect(Math.min(...M)).toBeGreaterThan(-4); expect(all.filter((q) => q.face > 0.6).length).toBeLessThanOrEqual(all.length * 0.01); expect(all.filter((q) => q.corner < 2.6).length).toBeLessThanOrEqual(all.length * 0.1);
 }, SLOW);
+test('under the bridge of another road nobody is 800 m further for a moment (Flash Flood: every wreck after it went back 796 m)', async () => {
+  const r = await rig(5), v = r.modes.view; r.bot('racer', 5); r.start('race', 'flash-flood'); expect(r.until(() => v.phase === 'play', 14)).toBe(true); const O = r.modes.raceRules.open! as any, N = r.modes.raceRules.nav!; let n = 0;
+  for (const e of N.edges) { if (e.name !== 'The Dry River' || e.back >= 0 && e.back < e.id) continue; for (const c of [2, 3, 4]) { const E = { ...r.modes.raceRules.me.e, count: c, next: c, mc: -1, mn: -1, leap: 0, firm: 9, best: -1e9 }, p = { x: 0, y: 0, z: 0 }; let was = NaN, most = 0, at = ''; for (let s = 2; s < e.len - 2; s += 4) { N.pointAt(e, s, p); O.measure(E, p); const up = E.total - was; if (up > most) { most = up; at = `${p.x.toFixed(0)},${p.z.toFixed(0)}`; } was = E.total; n++; } expect(most, `${at} place ${c}`).toBeLessThan(4 * 1.5 + 6.5); } }
+  expect(n).toBeGreaterThan(200); r.menu();
+}, SLOW);

@@ -27,7 +27,7 @@ export interface Entry {
   /** The one to go for: the only one, or in a scramble the best guess. */ next: number; /** Metres to it by road. */ dist: number; /** What places are decided by: the same, but in a scramble the metres through everything still open. */ left: number;
   /** Metres of race done, comparable between racers. Negative on the grid is fine. */ total: number; best: number;
   finished: boolean; time: number; x: number; y: number; z: number; wait: number;
-  /** Where it was measured last, at which checkpoint, and how often in a row the car stood on a road since. */ mx: number; mz: number; mc: number; firm: number; /** The checkpoint `dist` was measured to. */ mn: number; /** Metres to it as the crow flies, then. */ air: number;
+  /** Where it was measured last, at which checkpoint, and how often in a row the car stood on a road since. */ mx: number; mz: number; mc: number; firm: number; /** The checkpoint `dist` was measured to. */ mn: number; /** Metres to it as the crow flies, then. */ air: number; /** Looks in a row at which it seemed to be much nearer or further all at once. */ leap: number;
   /** For every checkpoint how near the car has come on this visit, when that was (steps), and the road it came from. */ near: number[]; seen: number[]; from: number[]; step: number;
 }
 
@@ -43,7 +43,7 @@ export class OpenRace {
     if (this.scramble) { const t = this.tour(S, null, 0, 0); let l = nav.distance(this.cps[t[0]].field, this.cps[t[0]].goal, S); for (let i = 1; i < t.length; i++) l += this.M[t[i - 1]][t[i]]; this.length = l; } else { let lap = 0; for (let i = 1; i < n; i++) lap += this.leg[i]; this.length = this.leg[0] + lap + (this.laps - 1) * (lap + this.M[n - 1][0]); }
     this.avg = this.length / this.need; if (this.scramble) this.table();
   }
-  enter(id: number, p: V3): Entry { const e: Entry = { id, taken: this.cps.map(() => false), count: 0, lap: 1, next: 0, dist: 0, left: 0, total: 0, best: -1e9, finished: false, time: 0, x: p.x, y: p.y, z: p.z, wait: 0, mx: p.x, mz: p.z, mc: -1, firm: 9, mn: -1, air: 0, near: this.cps.map(() => 1e9), seen: this.cps.map(() => 0), from: this.cps.map(() => -1), step: 0 }; if (this.scramble) e.next = this.tour(p, e, 0, 0)[0]; this.measure(e, p); e.best = e.total; this.entries.set(id, e); return e; }
+  enter(id: number, p: V3): Entry { const e: Entry = { id, taken: this.cps.map(() => false), count: 0, lap: 1, next: 0, dist: 0, left: 0, total: 0, best: -1e9, finished: false, time: 0, x: p.x, y: p.y, z: p.z, wait: 0, mx: p.x, mz: p.z, mc: -1, firm: 9, mn: -1, air: 0, leap: 0, near: this.cps.map(() => 1e9), seen: this.cps.map(() => 0), from: this.cps.map(() => -1), step: 0 }; if (this.scramble) e.next = this.tour(p, e, 0, 0)[0]; this.measure(e, p); e.best = e.total; this.entries.set(id, e); return e; }
   /** Metres by road from one checkpoint to another. */ between(a: number, b: number): number { return this.M[a][b]; }
   /** May this checkpoint be taken now? */
   open(e: Entry, i: number): boolean { return !e.finished && !e.taken[i] && (this.scramble ? i < this.cps.length - 1 || e.count === this.need - 1 : i === e.count % this.cps.length); }
@@ -97,7 +97,10 @@ export class OpenRace {
   private measure(e: Entry, p: V3): void {
     const same = e.mn === e.next; e.mn = e.next;
     const c = this.cps[e.next]; if (!c) return; const at = this.nav.snap(p, undefined, 90) ?? undefined, moved = Math.hypot(p.x - e.mx, p.z - e.mz), was = e.left; e.mx = p.x; e.mz = p.z; e.firm = at && at.dist < this.nav.edges[at.edge].half + 3 && Math.abs(this.nav.pointAt(this.nav.edges[at.edge], at.s, Q).y - p.y) < 4 ? e.firm + 1 : 0;
-    e.dist = this.nav.distance(c.field, c.goal, p, at); let now = this.scramble ? this.rest(e, p, at) : e.dist;
+    // under a bridge or beside another road the nearest road is for a moment the wrong one, and the next place seems to be round the corner (Flash Flood: 900 m, 100 m, 900 m). A jump has to last for eight looks before it counts, and what it wins then
+    // comes in over a few seconds: metres run, they do not jump
+    const road = this.nav.distance(c.field, c.goal, p, at), on = same && e.mc === e.count, d = e.dist, far = on && Math.abs(road - d) > moved * 1.5 + 6; e.leap = far ? e.leap + 1 : 0; const hold = far && e.leap <= 8;
+    e.dist = !far ? road : hold ? (road < d ? Math.max(road, d - moved) : d) : road < d ? Math.max(road, d - moved * 1.5 - 6) : road; let now = !this.scramble ? e.dist : hold ? (road < d ? was - moved : was) : this.rest(e, p, at);
     // in the sea or in the air another road may be the nearest one, half a lap further on: nobody gets ahead faster than they drive, until they really are on that road
     if (e.mc === e.count && e.firm < 8 && now < was - moved * 1.5 - 6) now = Math.max(now, was - moved);
     // far out on the grass or the sand no road leads on: there only those metres count that really bring the car nearer, and whoever cuts across in the wrong direction falls back while they do it

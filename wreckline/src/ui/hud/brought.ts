@@ -6,7 +6,7 @@ import { ORDERS } from '../../tasks/club';
 import { commas, sentence, title } from '../dom';
 
 export interface Prize { small: string; big: string; /** The words of a club order: a line of its own, not a headline. */ line?: string; /** With its kind, in a few words, for the line of what has no card: "New paint: Bruised Plum". */ name: string; icon: 'flag' | 'trophy' | 'star' | 'burst' }
-const THING: Record<string, [string, Prize['icon'], string]> = { EVENT: ['New event', 'flag', 'opens'], 'CRASH SITE': ['New crash site', 'burst', 'opens'], PAINT: ['New paint', 'star', 'brings a paint'], GLOW: ['New glow', 'star', 'brings a glow'] };
+const THING: Record<string, [string, Prize['icon'], string]> = { EVENT: ['New event', 'flag', 'opens'], 'CRASH SITE': ['New crash site', 'burst', 'opens'], PAINT: ['New paint', 'star', 'brings a paint'], GLOW: ['New glow', 'star', 'brings a glow'], WEAPON: ['New weapon', 'burst', 'brings a weapon'] };
 export function prizes(L: readonly string[], most = 2): { cards: Prize[]; rest: string } {
   let level = ''; const all: Prize[] = [], stamps: Prize[] = []; let car = false;
   for (const x of L) {

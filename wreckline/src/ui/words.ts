@@ -1,5 +1,5 @@
 /** Every word of the club is explained once, in one short line, at the moment it matters, and never two at a time. What was said is kept in save.d.words,
- * together with lessons that found no free bit in save.d.tutorial: 'drift', 'corner1', 'corner2' (teach.ts), 'ahead' (hud/suggest.ts), 'gas', 'turbo' (coach.ts), 'turbo1', 'turbo2' = used once, twice (hud/touch.ts). */
+ * together with lessons that found no free bit in save.d.tutorial: 'drift', 'corner1', 'corner2' (teach.ts), 'ahead' (hud/suggest.ts), 'gas', 'turbo', 'fire', 'diamond', 'band' (coach.ts), 'turbo1', 'turbo2' = used once, twice (hud/touch.ts). */
 import type { Game } from '../core/contracts';
 import { sentence } from './dom';
 

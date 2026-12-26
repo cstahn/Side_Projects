@@ -53,7 +53,7 @@ export class Modes implements IModes {
   readonly id = 'modes'; readonly view: ModeView = blankView(); result: RunResult | null = null;
   event: EventDef = eventById(RUSH)!;
   readonly voice: Voice; readonly records: RoadRecords; readonly honour: Honour; readonly columns: Columns; readonly challenge: Challenge; readonly burnout = new Burnout(); readonly light: Light;
-  /** What the player did in this run. */ readonly tally = { wrecks: 0, smashes: 0, bestChain: 0 };
+  /** What the player did in this run. */ readonly tally = { wrecks: 0, smashes: 0, bestChain: 0, houses: 0 };
   /** A run is under way (it may be paused). */ live = false;
   /** This start interrupted free roam / came from a menu rather than from a retry. */ fromRoam = false; fromMenu = false; /** The running event was started out of free roam (a ring, a duel, the map). Its retries count as well. */ private born = false;
   /** How the last start went, for the HUD and tests. */ start_: Start = 'none';
@@ -65,17 +65,17 @@ export class Modes implements IModes {
   /** The free roam that was left for a crash, a race or the menu: its points, and where the player was. */ private session: { score: number; /** Diamonds. */ cells?: number; pos: V3; heading: number; broken: number[] } | null = null; private carried = 0; private returning = false; private broken: number[] = [];
   /** A free roam is waiting and driveOn() gives it back. */ get roamWaiting(): boolean { return !!this.session && !(this.live && this.event.id === FREE); }
   /** What the free roam that is going on has brought so far, over all its parts. `scrap` and `fame` are marks: what the save held when this part began. */
-  private drive = { best: 0, wrecks: 0, smashes: 0, scrap: 0, fame: 0, found: 0, scrap0: 0, fame0: 0, found0: 0, level0: 1, owned: [] as string[], news: [] as string[] };
-  private part(fresh: boolean): void { const D = this.drive, d = this.g.save.d; if (fresh) { D.best = D.wrecks = D.smashes = D.scrap = D.fame = D.found = 0; D.news.length = 0; D.level0 = d.level; } D.owned = d.owned.slice(); D.scrap0 = d.scrap; D.fame0 = d.notoriety; D.found0 = d.found.length; }
+  private drive = { best: 0, wrecks: 0, smashes: 0, houses: 0, scrap: 0, fame: 0, found: 0, scrap0: 0, fame0: 0, found0: 0, level0: 1, owned: [] as string[], news: [] as string[] };
+  private part(fresh: boolean): void { const D = this.drive, d = this.g.save.d; if (fresh) { D.best = D.wrecks = D.smashes = D.houses = D.scrap = D.fame = D.found = 0; D.news.length = 0; D.level0 = d.level; } D.owned = d.owned.slice(); D.scrap0 = d.scrap; D.fame0 = d.notoriety; D.found0 = d.found.length; }
   /** One part of the drive is over: book what it brought. */
   private count_(r: RunResult, /** What is new will be shown by the results of the next run: not here as well. */ later = false): void {
     const D = this.drive, d = this.g.save.d, T = this.tally, G = this.g.tasks as unknown as { garage?: { take(): string[] } }, tell = (t: string): void => { if (!D.news.includes(t)) D.news.push(t); };
-    D.best = Math.max(D.best, T.bestChain); D.wrecks += T.wrecks; D.smashes += T.smashes; D.scrap += d.scrap - D.scrap0; D.fame += d.notoriety - D.fame0; D.found += d.found.length - D.found0; for (const t of r.unlocked) tell(t); for (const t of G.garage?.take() ?? []) tell(t); if (!later) for (const id of d.owned) if (!D.owned.includes(id)) tell(`NEW CAR: ${CARS.find((c) => c.id === id)?.name ?? id.toUpperCase()}`); this.part(false);
+    D.best = Math.max(D.best, T.bestChain); D.wrecks += T.wrecks; D.smashes += T.smashes; D.houses += T.houses; D.scrap += d.scrap - D.scrap0; D.fame += d.notoriety - D.fame0; D.found += d.found.length - D.found0; for (const t of r.unlocked) tell(t); for (const t of G.garage?.take() ?? []) tell(t); if (!later) for (const id of d.owned) if (!D.owned.includes(id)) tell(`NEW CAR: ${CARS.find((c) => c.id === id)?.name ?? id.toUpperCase()}`); this.part(false);
   }
   /** QUIT in free roam. Closes it like leave(), and hands over what the whole drive has brought. Null = nothing worth showing. The session stays: driveOn() goes on with it. */
   leaveRoam(): RunResult | null {
     if (!this.live || this.event.id !== FREE) return null; const d = this.g.save.d; this.leave(); const D = this.drive, r = this.blank(); this.view.phase = 'results';
-    Object.assign(r, { title: 'Splinter Bay', score: this.session?.score ?? 0, bestChain: D.best, wrecks: D.wrecks, smashes: D.smashes, scrap: Math.max(0, D.scrap), notoriety: Math.max(0, D.fame), unlocked: [...(d.level > D.level0 && !D.news.some((t) => /^LEVEL /.test(t)) ? [`LEVEL ${d.level}`] : []), ...D.news], found: D.found, level: d.level, left: true, records: [], headline: D.wrecks ? `${D.wrecks} ${D.wrecks > 1 ? 'CARS' : 'CAR'} FEWER IN TOWN` : 'A QUIET DRIVE' });
+    Object.assign(r, { title: 'Splinter Bay', score: this.session?.score ?? 0, bestChain: D.best, wrecks: D.wrecks, smashes: D.smashes, houses: D.houses, scrap: Math.max(0, D.scrap), notoriety: Math.max(0, D.fame), unlocked: [...(d.level > D.level0 && !D.news.some((t) => /^LEVEL /.test(t)) ? [`LEVEL ${d.level}`] : []), ...D.news], found: D.found, level: d.level, left: true, records: [], headline: D.wrecks ? `${D.wrecks} ${D.wrecks > 1 ? 'CARS' : 'CAR'} FEWER IN TOWN` : 'A QUIET DRIVE' });
     if (r.score < 1 && !r.wrecks && !r.smashes && !r.scrap && !r.found && !r.unlocked.length) return null; return (this.result = r);
   }
   /** The next free roam is a new one. For tools and tests. */ forget(): void { this.session = null; this.carried = 0; this.goal_ = null; if (this.live && this.event.id === FREE) this.live = false; }
@@ -94,6 +94,7 @@ export class Modes implements IModes {
     this.rules = { race: this.raceRules, arena: new Arena(this), pileup: new PileUp(this), roam: (this.roam = new Roam(this)) }; this.cur = this.rules.roam;
     g.events.on('wreck', (e) => { if (this.live && e.by === 1 && e.victim.kind !== 'player') this.tally.wrecks++; });
     g.events.on('smash', (e) => { if (this.live && e.instigator === 1) this.tally.smashes++; });
+    g.events.on('houseDown', (e) => { if (this.live && e.by === 1) this.tally.houses++; });
     g.events.on('chainBank', (e) => { if (this.live) this.tally.bestChain = Math.max(this.tally.bestChain, e.total); });
   }
 
@@ -101,7 +102,7 @@ export class Modes implements IModes {
   start(mode: ModeId, eventId?: string): void {
     const g = this.g, v = this.view, e = mode === 'pileup' ? crashEvent(eventId) : mode === 'race' ? this.raceEvent(eventId) : rushFor(pickEvent(mode, eventId), g.save?.d?.stats?.runs ?? 9), was = g.ui?.screen; this.reset(); this.fromMenu = was !== 'hud' && was !== 'pause' && was !== 'results'; /* every screen where something new is chosen: events, crash sites, map, garage */
     const again = (e === this.event || (e.id === RUSH && this.event.id === RUSH)) && this.seen.has(e.id), rules = this.rules[e.mode]; this.cur.clear(); this.honour.stop(); this.columns.hide(); this.cur = rules; this.event = e;
-    this.result = null; this.tally.wrecks = this.tally.smashes = this.tally.bestChain = 0; this.records.reset(); this.voice.reset(); this.heldN = 0; this.opening = null; this.turned = false; this.start_ = 'none'; this.burnout.reset(); this.launched = true; this.waiting = false; this.outT = 0; this.shotOn = false;
+    this.result = null; this.tally.wrecks = this.tally.smashes = this.tally.bestChain = this.tally.houses = 0; this.records.reset(); this.voice.reset(); this.heldN = 0; this.opening = null; this.turned = false; this.start_ = 'none'; this.burnout.reset(); this.launched = true; this.waiting = false; this.outT = 0; this.shotOn = false;
     v.mode = e.mode; v.title = e.name; v.countdown = 0; v.startHint = undefined; v.missed = null; this.revving = false; v.timeLeft = e.time ?? null; v.timeUsed = 0; v.lap = v.laps = v.place = 0; v.racers = 1; v.standings.length = 0; v.objective = ''; v.next = v.route = v.path = v.aim = v.left = v.nextName = undefined; v.turn = v.turn2 = v.then = null; v.around = v.lost = false; v.race = null;
     g.rivals.clear(); (g.vehicles as { autoReset?: boolean }).autoReset = false; // getting unstuck is the mode's business (respawn.ts): on the course, not on the nearest road
     g.tasks.enabled = !!e.jobs; g.traffic.setEnabled(true); g.traffic.density = e.traffic;
@@ -121,7 +122,7 @@ export class Modes implements IModes {
     const r = this.blank(); if (this.view.phase !== 'intro') payHalfway(g.save, r, sec, { had, duel: !!this.event.duel, eventId: this.event.mode === 'roam' ? this.event.id : undefined, later });
     if (roam) this.count_(r, later);
   }
-  private blank(): RunResult { const T = this.tally; return { mode: this.event.mode, title: this.event.name, place: 0, score: this.g.score.total, bestChain: Math.max(T.bestChain, 0), wrecks: T.wrecks, smashes: T.smashes, scrap: 0, notoriety: 0, stars: 0, records: [...this.records.won], unlocked: [], headline: '' }; }
+  private blank(): RunResult & { houses: number } { const T = this.tally; return { houses: T.houses, mode: this.event.mode, title: this.event.name, place: 0, score: this.g.score.total, bestChain: Math.max(T.bestChain, 0), wrecks: T.wrecks, smashes: T.smashes, scrap: 0, notoriety: 0, stars: 0, records: [...this.records.won], unlocked: [], headline: '' }; }
   /** Every race on this map, easiest first: ours, those of the districts, and city races from the course maker. EventDef.race holds the checkpoints. */
   get races(): readonly EventDef[] { return racesOf(this.g.world).all; }
   /**
@@ -193,7 +194,7 @@ export class Modes implements IModes {
     if (was === COUNT) g.audio.play('countdown'); v.countdown = Math.max(0, was - dt * this.rate); if (v.countdown > 0 && Math.ceil(was) !== Math.ceil(v.countdown)) g.audio.play('countdown');
     this.pin(dt, 0); if (v.countdown > 0) return;
     v.phase = 'play'; v.startHint = undefined; v.tooEarly = false; g.audio.play('go'); // whatever fell over on the grid does not count
-    const p = g.vehicles.player, bar = p.boost; g.score.reset?.(); p.boost = bar; this.tally.wrecks = this.tally.smashes = this.tally.bestChain = 0; if (hand) { const s = this.burnout.goGas(held); this.launch(s, !held); this.launched = true; this.waiting = !held; this.revving = false; return; } const how = this.burnout.go(held); this.launch(how ?? 'none'); this.launched = how !== null; this.revving = held;
+    const p = g.vehicles.player, bar = p.boost; g.score.reset?.(); p.boost = bar; this.tally.wrecks = this.tally.smashes = this.tally.bestChain = this.tally.houses = 0; if (hand) { const s = this.burnout.goGas(held); this.launch(s, !held); this.launched = true; this.waiting = !held; this.revving = false; return; } const how = this.burnout.go(held); this.launch(how ?? 'none'); this.launched = how !== null; this.revving = held;
   }
   /** The button that revs is also the handbrake. Whoever still holds it at GO does not brake with it: it does nothing until it has been let go once. Up to a moment after GO that still counts as a start. */
   private revving = false; private revRaw = false; private revFrame = -1;

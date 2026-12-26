@@ -54,7 +54,7 @@ export type Level = (typeof TIERS)['normal'];
  * slow ones are slow in corners more than on the straights: a race round the ring and one round the block then ask for about the same.
  */
 const STEPS: readonly (readonly [x: number, corner: number, brake: number, react: number, slip: number, boost: number, aggression: number, pace: number])[] = [
-  [-1.8, 0.32, 0.28, 2.4, 2, 0.12, 0.2, 0.74], [-0.6, 0.5, 0.46, 2, 1.7, 0.35, 0.4, 0.86], [0, 0.62, 0.58, 1.7, 1.5, 0.45, 0.55, 0.9], [1, 0.86, 0.84, 1, 1, 0.75, 1, 0.965], [2, 1.03, 1.03, 0.65, 0.5, 1, 1.3, 1], [2.4, 1.05, 1.05, 0.55, 0.4, 1, 1.35, 1],
+  [-3, 0.22, 0.2, 2.6, 2, 0.02, 0.15, 0.62] /* the hill roads, for somebody who is new to them (TRACK in modes/form.ts) */, [-1.8, 0.32, 0.28, 2.4, 2, 0.12, 0.2, 0.74], [-0.6, 0.5, 0.46, 2, 1.7, 0.35, 0.4, 0.86], [0, 0.62, 0.58, 1.7, 1.5, 0.45, 0.55, 0.9], [1, 0.86, 0.84, 1, 1, 0.75, 1, 0.965], [2, 1.03, 1.03, 0.65, 0.5, 1, 1.3, 1], [2.4, 1.05, 1.05, 0.55, 0.4, 1, 1.35, 1],
 ];
 export function levelAt(x: number): Level {
   let i = 0; while (i < STEPS.length - 2 && x > STEPS[i + 1][0]) i++; const a = STEPS[i], b = STEPS[i + 1], t = Math.max(0, Math.min(1, (x - a[0]) / (b[0] - a[0]))), v = (k: number): number => a[k] + (b[k] - a[k]) * t;

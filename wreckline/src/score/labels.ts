@@ -15,6 +15,7 @@ const NAMES: Record<string, readonly [string, string]> = {
   tyrestack: both('TYRE KICKER'), scaffold: both('SCAFFOLD OFF'), billboardsmall: both('AD BLOCKER'), vendingmachine: both('EXACT CHANGE'), cafechair: both('MUSICAL CHAIRS'),
   busshelter: ['BUS CANCELLED', 'BUSES CANCELLED'], portabletoilet: both('OCCUPIED'), generator: ['POWER CUT', 'POWER CUTS'], floodlight: both('LIGHTS OUT'),
   neonsignpost: both('CLOSED FOR GOOD'), kiosk: both('CLOSING TIME'), statue: both('MODERN ART'), containersmall: both('SHIPPED'), gaspump: both('PREMIUM UNLEADED'), transformer: both('SPARK OF GENIUS'), gascage: both('BOTTLE SERVICE'), gasmain: both('GAS LEAK'), fireworks: both('EARLY NEW YEAR'),
+  balcony: ['BALCONY DOWN', 'BALCONIES DOWN'], balconyg: ['BALCONY DOWN', 'BALCONIES DOWN'], awning: both('NO MORE SHADE'), awnings: both('NO MORE SHADE'), awningr: both('NO MORE SHADE'),
   bikes: both('SPOKE TOO SOON'), bike: both('SPOKE TOO SOON'), scooter: ['SCOOTED OFF', 'SCOOTED OFF'], parkedsedan: both('PARKING FINE'), parkedhatch: both('PARKING FINE'), parkedvan: both('PARKING FINE'), parkedtaxi: both('PARKING FINE'), parkedcar: both('PARKING FINE'),
   // words that future types may contain
   billboard: both('AD BLOCKER'), gate: both('OPEN SESAME'), sign: ['SIGN OFF', 'SIGNS OFF'], fence: ['FENCE', 'FENCES'], glass: both('OPEN CONCEPT'), window: both('WINDOW SHOPPING'),
@@ -42,6 +43,11 @@ export const counted = (one: string, many: string, n: number) => (n > 1 ? `${man
 /** A burst of different things. */
 export const mixedSmash = (n: number) => `${n >= 30 ? 'ZONING VIOLATION' : n >= 15 ? 'URBAN RENEWAL' : 'REDECORATING'} x${n}`;
 export const chainName = (n: number) => (n >= 25 ? `BUTTERFLY EFFECT x${n}` : n >= 10 ? `DOMINO EFFECT x${n}` : n > 1 ? `CHAIN REACTION x${n}` : 'CHAIN REACTION');
+
+/** Walls of houses: one is a door, three are a floor plan. */
+export const wallName = (n: number) => (n >= 3 ? `OPEN PLAN x${n}` : counted(...propName('house_wall'), n));
+/** Cars wrecked by a weapon, all of one salvo, one ball or one barrage together. */
+export const shotName = (tool: string, n: number) => (tool === 'ball' ? (n >= 6 ? 'STRIKE' : n >= 3 ? 'SPARE' : counted('GUTTER BALL', 'GUTTER BALL', n)) : tool === 'finale' ? counted('GRAND FINALE', 'GRAND FINALE', n) : counted('NOISE COMPLAINT', 'NOISE COMPLAINT', n));
 
 export const STREAKS = ['WRECK', 'DOUBLE WRECK', 'TRIPLE WRECK', 'RAMPAGE', 'WRECKING CREW', 'ACT OF GOD'] as const;
 export const streakLabel = (n: number) => STREAKS[Math.min(Math.max(1, n), STREAKS.length) - 1];
