@@ -1,0 +1,49 @@
+<!doctype html><html><head><meta charset="utf-8"><title>WRECKLINE props and set pieces test page</title>
+<!-- Test page of the destruction module, not part of the game build.
+     props-dev.html            window.tiles('p_cone,p_bin', cols, w, h, view, paint): one close-up per mesh on a contact sheet
+     props-dev.html?game       the real game, stepped by hand: dev.step(frames), dev.cam([x,y,z],[tx,ty,tz],fov), dev.drive(x,z,heading,speed), dev.g -->
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}canvas{display:block}#gl{width:100%;height:100%}#sheet{position:absolute;left:0;top:0;display:none}#ui{position:absolute;inset:0;pointer-events:none}</style></head>
+<body><canvas id="gl"></canvas><canvas id="sheet"></canvas><div id="ui"></div>
+<script type="module">
+import * as THREE from 'three';
+const w = window; w.__ready = false; const Q = new URLSearchParams(location.search), canvas = document.querySelector('#gl');
+if (Q.has('game')) await game(); else await sheet();
+w.__ready = true;
+
+async function game() {
+  const { WreckGame } = await import('/src/game.ts'); const g = (w.G = new WreckGame()); g.manual = true; await g.init(canvas, () => {}); g.gfx.autoScale = false;
+  g.traffic.density = +(Q.get('traffic') ?? 0); if (!g.traffic.density) g.traffic.setEnabled(false);
+  const ui = g.ui.update.bind(g.ui); g.ui.update = (...a) => { try { ui(...a); } catch (e) { if (!w.uiWarned) console.warn('interface:', e.message); w.uiWarned = true; } }; // the interface is not what is tested here
+  g.startRun('roam', 'free'); const cam = g.gfx.camera, free = { on: false, p: [0, 3, 0], t: [0, 0, 0], fov: 60 };
+  const up = g.camera.update.bind(g.camera); g.camera.update = (...a) => { if (!free.on) return up(...a); cam.position.set(...free.p); cam.up.set(0, 1, 0); cam.lookAt(...free.t); cam.fov = free.fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld(true); };
+  const dev = (w.dev = {
+    g, step(n = 1, draw = true) { for (let i = 0; i < n; i++) g.frame(1 / 60, draw && i === n - 1); }, cam(p, t, fov = 60) { free.on = !!p; if (p) { free.p = p; free.t = t; free.fov = fov; } },
+    /** A strip of frames on one sheet: n pictures, `every` steps apart, without the interface. */
+    film(n = 12, every = 6, cols = 3, tw = 620, th = 286) { dev.hud(false); const o = document.querySelector('#sheet'), c = o.getContext('2d'); o.width = tw * cols; o.height = th * Math.ceil(n / cols); o.style.display = 'block'; for (let i = 0; i < n; i++) { dev.step(every); c.drawImage(canvas, (i % cols) * tw, Math.floor(i / cols) * th, tw, th); } o.style.width = '100vw'; },
+    live() { document.querySelector('#sheet').style.display = 'none'; },
+    /** Hide or show the interface. */ hud(on) { for (const e of document.body.children) if (e.tagName !== 'CANVAS' && e.tagName !== 'SCRIPT') e.style.display = on ? '' : 'none'; },
+    drive(x, z, h, s = 0) { const y = g.world.groundY(x, z); g.vehicles.place(g.vehicles.player, { x, y: y + .05, z }, h, s, true); g.input.override = { steer: 0, throttle: s > 0 ? 1 : 0, brake: 0, drift: false, boost: false, pitch: 0 }; g.camera.cut(); },
+    stats() { const s = g.gfx.stats; return { calls: s.drawCalls, tris: s.triangles, shadow: s.shadowCalls, mirror: s.mirrorCalls, props: g.props.stats, physics: g.physics.stats, standing: g.props.standing, smashed: g.props.smashed }; },
+    /** What the props cost: the same frame with and without them. */
+    cost() { const s = g.gfx.stats, r = g.gfx.scene.getObjectByName('props'), q = () => { dev.step(0); g.gfx.begin(); g.gfx.render(.016); return [s.drawCalls, s.triangles, s.shadowCalls, s.mirrorCalls]; }, a = q(); r.visible = false; const b = q(); r.visible = true; const c = g.gfx.scene.getObjectByName('crane:crane'); c.visible = false; const d = q(); c.visible = true; return { all: a, props: a.map((v, i) => v - b[i]), crane: a.map((v, i) => v - d[i]), drawn: g.props.stats.drawn }; },
+  }); dev.step(2);
+}
+async function sheet() {
+  const [{ Gfx }, { Assets }, { midnight, U }, { Kind }] = await Promise.all([import('/src/render/gfx.ts'), import('/src/render/assets.ts'), import('/src/render/midnight.ts'), import('/src/render/kinds.ts')]);
+  const gfx = new Gfx(canvas), assets = new Assets(), out = document.querySelector('#sheet'); gfx.autoScale = false; U.uWet.value = .55;
+  assets.addPack(await (await fetch(`./assets/${Q.get('pack') ?? 'props'}.bin`)).arrayBuffer()); const T = await import('/src/render/textures.ts'); U.uTex.value = await T.loadTextureArray(gfx.renderer);
+  const g = new THREE.PlaneGeometry(600, 600); g.rotateX(-Math.PI / 2); const col = new Uint8Array(16), mat = new Uint8Array(16), c2 = new Uint8Array(16); for (let i = 0; i < 4; i++) { col.set([62, 60, 74, 255], i * 4); mat.set([Kind.MATTE, 60, 0, 0], i * 4); c2.set([20, 20, 30, 1], i * 4); }
+  const uv = g.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, uv.getX(i) * 75, uv.getY(i) * 75); g.setAttribute('aCol', new THREE.BufferAttribute(col, 4, true)); g.setAttribute('aMat', new THREE.BufferAttribute(mat, 4)); g.setAttribute('aCol2', new THREE.BufferAttribute(c2, 4)); gfx.scene.add(new THREE.Mesh(g, midnight('road')));
+  const DIR = { f: [-.72, .34, -1], r: [.75, .36, 1], front: [0, .14, -1], side: [-1, .12, .001], top: [.001, 1, .1] };
+  w.tiles = (list, cols = 4, tw = 400, th = 300, view = 'f', paint = '#ffffff') => {
+    const names = list.split(',').flatMap((n) => (n.endsWith('*') ? assets.names(n.slice(0, -1)) : [n])), rows = Math.ceil(names.length / cols); canvas.style.width = tw + 'px'; canvas.style.height = th + 'px'; gfx.resize(); out.width = tw * cols; out.height = th * rows; out.style.display = 'block'; const c = out.getContext('2d');
+    gfx.setLamps([{ x: -7, y: 7, z: -8, color: 0xff9a3c, intensity: 1.5, radius: 20, halo: 0 }, { x: 8, y: 6, z: -3, color: 0x29e0ff, intensity: 1, radius: 14, halo: 0 }, { x: 3, y: 6, z: 9, color: 0xff2e9a, intensity: 1, radius: 14, halo: 0 }], { minX: -60, maxX: 60, minZ: -60, maxZ: 60 }, () => 0);
+    for (const [i, n] of names.entries()) {
+      const m = assets.mesh(n), im = new THREE.InstancedMesh(m.geometry, midnight('prop'), 1); im.setMatrixAt(0, new THREE.Matrix4()); im.setColorAt(0, new THREE.Color(paint)); im.frustumCulled = false; const dy = m.lo.y > -.15 ? 0 : -m.lo.y; im.position.y = dy; gfx.scene.add(im); gfx.castShadow(im); gfx.reflect(im);
+      const R = Math.hypot(m.hi.x - m.lo.x, m.hi.y - m.lo.y, m.hi.z - m.lo.z) / 2, d = new THREE.Vector3(...DIR[view]).normalize(), cam = gfx.camera; cam.fov = 30; cam.updateProjectionMatrix(); const k = R / Math.sin(THREE.MathUtils.degToRad(15)) * .95, cy = (m.lo.y + m.hi.y) / 2 + dy, cx = (m.lo.x + m.hi.x) / 2, cz = (m.lo.z + m.hi.z) / 2;
+      cam.position.set(cx + d.x * k, Math.max(.3, cy + d.y * k), cz + d.z * k); cam.lookAt(cx, cy, cz); gfx.pipe.cut = true; for (let q = 0; q < 2; q++) { gfx.begin(); gfx.update(.016, .016); gfx.render(.016); }
+      c.drawImage(canvas, (i % cols) * tw, Math.floor(i / cols) * th, tw, th); c.fillStyle = '#fff'; c.font = '13px sans-serif'; c.fillText(`${n.replace('p_', '')} ${m.tris}`, (i % cols) * tw + 6, Math.floor(i / cols) * th + 16); gfx.castShadow(im, false); gfx.scene.remove(im);
+    }
+  };
+}
+</script></body></html>

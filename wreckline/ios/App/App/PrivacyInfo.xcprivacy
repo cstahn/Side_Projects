@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<!-- Total Loss Club collects nothing, tracks nobody and talks to no server.
+     UserDefaults (reason CA92.1, only our own app reads it) is used by the Capacitor Preferences plugin for the second copy of
+     the save game (src/core/native.ts). Neither our Swift code nor Capacitor 9 or its Haptics plugin calls file timestamps,
+     disk space, boot time or active keyboards.
+     Adding a plugin? Run: node tools/store/check.mjs   (it searches the native sources again). -->
+<dict>
+	<key>NSPrivacyTracking</key>
+	<false/>
+	<key>NSPrivacyTrackingDomains</key>
+	<array/>
+	<key>NSPrivacyCollectedDataTypes</key>
+	<array/>
+	<key>NSPrivacyAccessedAPITypes</key>
+	<array>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryUserDefaults</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>CA92.1</string>
+			</array>
+		</dict>
+	</array>
+</dict>
+</plist>

@@ -1,0 +1,10 @@
+node_modules/
+dist/
+dist-single/
+dist-web/
+*.log
+.vite/
+shots/
+__pycache__/
+*.pyc
+public/assets/wip/

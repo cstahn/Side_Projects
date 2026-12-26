@@ -1,0 +1,17 @@
+{
+  "help": [
+    "Test scenes for tools/store/screenshots.mjs. They use viewer.html, so the tool can be tried without the game. NOT for the store."
+  ],
+  "accents": {"heat": "#ff8a2e", "white": "#f5f6f8", "sky": "#4cc9f0", "gilt": "#f2c14e"},
+  "devices": [
+    {"id": "iphone-large", "name": "iPhone with Dynamic Island, large display (6.9 inch)", "w": 2868, "h": 1320, "dpr": 3, "inset": 16, "default": true},
+    {"id": "iphone-medium", "name": "iPhone with Dynamic Island, medium display (6.3 inch)", "w": 2622, "h": 1206, "dpr": 3, "inset": 16, "default": true},
+    {"id": "ipad-13", "name": "iPad 13 inch", "w": 2752, "h": 2064, "dpr": 2, "text": 0.62, "inset": 9, "default": true},
+    {"id": "duo-inner", "name": "iPhone Duo, inner display", "w": 2853, "h": 2007, "dpr": 3, "text": 0.66, "inset": 9},
+    {"id": "duo-outer", "name": "iPhone Duo, outer display", "w": 2034, "h": 1398, "dpr": 3, "text": 0.72, "inset": 12}
+  ],
+  "scenes": [
+    {"id": "viewer-left", "title": "Test caption, not a claim", "sub": "viewer.html shows one car", "accent": "heat", "caption": "bottom-left", "page": "viewer.html?pack=cars#rivet"},
+    {"id": "viewer-right", "title": "Right side, longer test caption", "sub": "Second line in Archivo", "accent": "sky", "caption": "top-right", "page": "viewer.html?pack=cars&paint=29e0ff#rivet", "setup": ["window.view('34r')"]}
+  ]
+}

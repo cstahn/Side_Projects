@@ -1,0 +1,86 @@
+/* TOTAL LOSS CLUB interface. 1rem = 10 units, 1 unit = 1px on an 844x390 iPhone (set in layout.ts).
+   The look: dark glass, a hair of light round it, white upright letters, one accent. Nothing glows, nothing leans.
+   Colours are "r,g,b" so any alpha works on old iOS: rgba(var(--boost),.3).
+   --heat (orange) is the accent of the menus as well as the colour of DRIFT. */
+/* The stage (ui/stage.ts): the box round picture and interface, turned by a quarter where the page stays upright. The insets of notch and home bar belong to the page (--it and so on): each way of lying puts them on other sides. Where the page stays upright at least 14px of the ends are left alone: the app around it has swipes of its own there.
+   Rules for small screens ask the stage (@container stage) and not the window (@media), and vw/vh are cqw/cqh: the window may be upright while the game lies across. */
+:root { --it: env(safe-area-inset-top, 0px); --ir: env(safe-area-inset-right, 0px); --ib: env(safe-area-inset-bottom, 0px); --il: env(safe-area-inset-left, 0px); }
+#stage { position: fixed; left: 0; top: 0; width: 100%; height: 100%; overflow: hidden; transform-origin: 0 0; container: stage / size; touch-action: none; --mid: calc(50% + (var(--sl) - var(--sr)) / 2); /* the middle of what is free: the app's bar covers only one end */ --sl: calc(var(--il) / var(--zoom, 1)); --sr: calc(var(--ir) / var(--zoom, 1)); --st: calc(var(--it) / var(--zoom, 1)); --sb: calc(var(--ib) / var(--zoom, 1)); }
+#stage.cw { --sl: calc(max(var(--it), 14px) / var(--zoom, 1)); --sr: calc(max(var(--ib), 14px) / var(--zoom, 1)); --st: calc(var(--ir) / var(--zoom, 1)); --sb: calc(var(--il) / var(--zoom, 1)); }
+#stage.ccw { --sl: calc(max(var(--ib), 14px) / var(--zoom, 1)); --sr: calc(max(var(--it), 14px) / var(--zoom, 1)); --st: calc(var(--il) / var(--zoom, 1)); --sb: calc(var(--ir) / var(--zoom, 1)); }
+#stage.turned { box-sizing: border-box; padding: var(--st) var(--sr) var(--sb) var(--sl); } /* moves nothing: everything inside is placed by inset. But @container measures what is left between the insets, and under the bar of the Claude app that is a small phone */
+#stage.strip { --sl: 0px; --sr: 0px; --st: 0px; --sb: 0px; }
+#stage:not(.turned) .only-turned { display: none !important; }
+#stage.turned #ui, #stage.turned #ui * { touch-action: none; } /* ui/swipe.ts scrolls the lists */
+#ui {
+  --boost: 76,201,240; --mayhem: 220,66,159; --bank: 134,229,151; --heat: 255,138,46; --bad: 234,67,53; --ink: 245,246,248; --night: 12,14,18;
+  --sign: 255,208,41; --gilt: 242,193,78; --line: 255,255,255; --dim: 178,184,195;
+  --glass: rgba(12,14,18,.76); --deep: rgba(13,15,19,.90); --well: rgba(255,255,255,.07);
+  --hair: max(1px,.1rem); --rim: inset 0 0 0 var(--hair) rgba(var(--line),.10);
+  --r: .9rem; --rs: .6rem;
+  --fd: "TLC Wide", "Helvetica Neue", Arial, sans-serif; --ft: "TLC Text", "Helvetica Neue", Arial, sans-serif; --fn: "TLC Narrow", "Arial Narrow", Arial, sans-serif;
+  --ease: cubic-bezier(.2,.8,.2,1);
+  position: absolute; inset: 0; z-index: 10; overflow: hidden; pointer-events: none;
+  font: 500 1.35rem/1.3 var(--ft); color: rgb(var(--ink)); font-variant-numeric: tabular-nums;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; touch-action: none;
+  -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeSpeed;
+}
+#ui *, #ui *::before, #ui *::after { box-sizing: border-box; }
+#ui button { all: unset; box-sizing: border-box; cursor: pointer; pointer-events: auto; touch-action: manipulation; -webkit-tap-highlight-color: transparent; position: relative; }
+#ui b, #ui em, #ui i, #ui small { font-style: normal; font-weight: inherit; font-size: inherit; }
+#ui h1, #ui h2, #ui p { margin: 0; font-weight: inherit; }
+#ui .off { display: none !important; }
+#ui .ic { width: 1.8rem; height: 1.8rem; flex: none; display: block; }
+#ui .pic .k { fill: var(--c, rgb(var(--heat))); }
+#ui .probe { position: absolute; visibility: hidden; padding: var(--st) var(--sr) var(--sb) var(--sl); }
+#ui kbd { font: 650 1.1rem/1 var(--fn); color: rgb(var(--ink)); background: rgba(var(--line),.14); padding: .4rem .6rem; border-radius: .4rem; box-shadow: inset 0 0 0 var(--hair) rgba(var(--line),.22); white-space: nowrap; }
+
+/* dark glass, the one surface everything sits on */
+#ui .pl { position: relative; isolation: isolate; }
+#ui .pl::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: var(--r); background: var(--glass); box-shadow: var(--rim); }
+/* in the menus the picture behind stands still enough to blur it; never while driving */
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { #ui .scr .pl::before { background: rgba(14,16,21,.62); -webkit-backdrop-filter: blur(16px) saturate(1.2); backdrop-filter: blur(16px) saturate(1.2); } }
+/* After a phone has closed the page (core/tier.ts): glass that blurs costs a picture of its own per pane, so it is plain there */
+html[data-light] #ui :is(.ph-bar, .ph-tools), html[data-light] #ui .scr .pl::before { background: rgba(14,16,21,.88); -webkit-backdrop-filter: none; backdrop-filter: none; }
+#ui .bar { position: relative; height: .4rem; background: rgba(var(--line),.16); border-radius: 1rem; overflow: hidden; }
+#ui .bar > i { position: absolute; inset: 0; background: rgb(var(--ink)); transform-origin: left; transform: scaleX(0); }
+#ui .digits { display: inline-flex; font-family: var(--fd); line-height: 1; }
+#ui .digits i { display: inline-block; width: .655em; text-align: center; }
+#ui .digits i.sep { width: .3em; } #ui .digits i.off { display: none; }
+
+/* between screens: a short dip to black */
+#ui .wipe { position: absolute; inset: 0; z-index: 9; background: #07080a; opacity: 0; }
+
+#ui .scrim { position: absolute; inset: 0; opacity: 0; transition: opacity .25s; }
+#ui[data-screen=menu] .scrim, #ui[data-screen=pause] .scrim, #ui[data-screen=garage] .scrim, #ui[data-screen=settings] .scrim, #ui[data-screen=events] .scrim, #ui[data-screen=results] .scrim, #ui[data-screen=title] .scrim, #ui[data-screen=map] .scrim, #ui[data-screen=crashsites] .scrim { opacity: 1; }
+#ui[data-screen=title] .scrim { background: linear-gradient(180deg, rgba(8,9,12,.70), rgba(8,9,12,.50) 27%, rgba(8,9,12,.10) 42%, rgba(8,9,12,0) 52%), linear-gradient(0deg, rgba(8,9,12,.74), rgba(8,9,12,.22) 24%, rgba(8,9,12,0) 38%); }
+#ui[data-screen=menu] .scrim { background: linear-gradient(90deg, rgba(8,9,12,.88) 0%, rgba(8,9,12,.72) 26%, rgba(8,9,12,.18) 48%, rgba(8,9,12,0) 70%), linear-gradient(180deg, rgba(8,9,12,.84), rgba(8,9,12,.62) 12%, rgba(8,9,12,0) 30%), linear-gradient(0deg, rgba(8,9,12,.55), rgba(8,9,12,0) 34%); }
+#ui[data-screen=garage] .scrim { background: linear-gradient(90deg, rgba(8,9,12,.80) 0%, rgba(8,9,12,.62) 17%, rgba(8,9,12,0) 27%, rgba(8,9,12,0) 73%, rgba(8,9,12,.34) 100%), linear-gradient(180deg, rgba(8,9,12,.72), rgba(8,9,12,.40) 11%, rgba(8,9,12,0) 20%), linear-gradient(0deg, rgba(8,9,12,.62), rgba(8,9,12,.40) 20%, rgba(8,9,12,0) 34%); } /* dark only behind words: nothing lies over the car, and its picture in the floor shows through */
+#ui[data-screen=settings] .scrim, #ui[data-screen=events] .scrim, #ui[data-screen=crashsites] .scrim { background: linear-gradient(90deg, rgba(9,10,13,.94), rgba(10,12,15,.84)); }
+#ui[data-screen=map] .scrim { background: rgba(9,10,13,.95); }
+/* the end of a run shows the car as it is now: dark only behind the words and the buttons */
+#ui[data-screen=results] .scrim { background: linear-gradient(90deg, rgba(8,9,12,.86) 0%, rgba(8,9,12,.78) 21%, rgba(8,9,12,.30) 29%, rgba(8,9,12,0) 38%), linear-gradient(180deg, rgba(8,9,12,.62), rgba(8,9,12,.34) 14%, rgba(8,9,12,0) 27%), linear-gradient(0deg, rgba(8,9,12,.74), rgba(8,9,12,.38) 14%, rgba(8,9,12,0) 26%); }
+#ui[data-screen=pause] .scrim, #ui[data-screen=garage] .scrim, #ui[data-screen=settings] .scrim, #ui[data-screen=events] .scrim, #ui[data-screen=results] .scrim, #ui[data-screen=title] .scrim, #ui[data-screen=map] .scrim, #ui[data-screen=crashsites] .scrim { opacity: 1; }
+#ui[data-screen=title] .scrim { background: linear-gradient(180deg, rgba(8,9,12,.70), rgba(8,9,12,.50) 27%, rgba(8,9,12,.10) 42%, rgba(8,9,12,0) 52%), linear-gradient(0deg, rgba(8,9,12,.74), rgba(8,9,12,.22) 24%, rgba(8,9,12,0) 38%); }
+#ui[data-screen=menu] .scrim { background: linear-gradient(90deg, rgba(8,9,12,.88) 0%, rgba(8,9,12,.72) 26%, rgba(8,9,12,.18) 48%, rgba(8,9,12,0) 70%), linear-gradient(180deg, rgba(8,9,12,.84), rgba(8,9,12,.62) 12%, rgba(8,9,12,0) 30%), linear-gradient(0deg, rgba(8,9,12,.55), rgba(8,9,12,0) 34%); }
+#ui[data-screen=garage] .scrim { background: linear-gradient(90deg, rgba(8,9,12,.80) 0%, rgba(8,9,12,.62) 17%, rgba(8,9,12,0) 27%, rgba(8,9,12,0) 73%, rgba(8,9,12,.34) 100%), linear-gradient(180deg, rgba(8,9,12,.72), rgba(8,9,12,.40) 11%, rgba(8,9,12,0) 20%), linear-gradient(0deg, rgba(8,9,12,.80), rgba(8,9,12,.66) 22%, rgba(8,9,12,0) 33%); } /* dark only behind words: nothing lies over the car */
+#ui[data-screen=settings] .scrim, #ui[data-screen=events] .scrim, #ui[data-screen=crashsites] .scrim { background: linear-gradient(90deg, rgba(9,10,13,.94), rgba(10,12,15,.84)); }
+#ui[data-screen=map] .scrim { background: rgba(9,10,13,.95); }
+/* the end of a run shows the car as it is now: dark only behind the words and the buttons */
+#ui[data-screen=results] .scrim { background: linear-gradient(90deg, rgba(8,9,12,.88) 0%, rgba(8,9,12,.78) 24%, rgba(8,9,12,.42) 37%, rgba(8,9,12,0) 50%), linear-gradient(0deg, rgba(8,9,12,.78), rgba(8,9,12,.40) 16%, rgba(8,9,12,0) 32%); }
+#ui[data-screen=pause] .scrim { background: linear-gradient(90deg, rgba(8,9,12,.90), rgba(8,9,12,.62) 60%, rgba(8,9,12,.70)); }
+
+/* short messages in menus: they stand low in the middle, never on tabs or the way back */
+#ui .note { position: absolute; z-index: 8; left: 50%; bottom: calc(max(var(--sb) * .6,.8rem) + 7.2rem); transform: translate(-50%,20%); display: flex; gap: 1rem; align-items: center; padding: 1.1rem 1.8rem; white-space: nowrap; }
+#ui[data-screen=garage] .note { bottom: calc(max(var(--sb) * .6,.8rem) + 21rem); }
+#ui .note::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: var(--r); background: rgb(24,27,33); box-shadow: inset 0 0 0 var(--hair) rgba(var(--line),.14), 0 1rem 3rem rgba(0,0,0,.4); }
+#ui .note::after { content: ""; order: -1; width: .8rem; height: .8rem; border-radius: 50%; background: rgb(var(--tone, var(--heat))); }
+#ui .note b { font: 650 1.5rem/1 var(--fd); } #ui .note span { font: 500 1.35rem/1 var(--ft); color: rgb(var(--dim)); }
+#ui .t-good { --tone: var(--bank); } #ui .t-bad { --tone: var(--bad); } #ui .t-hot { --tone: var(--heat); } #ui .t-cool, #ui .t-info { --tone: var(--boost); }
+
+#ui.hc { --glass: rgba(0,0,0,.94); --deep: #000; --well: rgba(255,255,255,.16); --rim: inset 0 0 0 max(1px,.14rem) rgba(255,255,255,.5); --dim: 235,238,245; } #ui.hc .scr .pl::before { background: #000; }
+
+@keyframes wl-pulse { 0% { transform: scale(1); opacity: .9; } 100% { transform: scale(1.35); opacity: 0; } }
+@keyframes wl-breathe { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { #ui *, #ui *::before, #ui *::after { animation-duration: 2.4s !important; } }
+#ui[data-screen=club] .scrim { opacity: 1; background: linear-gradient(90deg, rgba(9,10,13,.90), rgba(10,12,15,.80)); }
